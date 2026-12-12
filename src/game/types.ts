@@ -14,14 +14,16 @@ const LEGACY_ROOM_IDS = [
 ] as const
 
 export const REGION_ROOM_IDS = [
-  ['ashen-gate', 'crypt-skulk', 'bone-sentry', 'lost-pilgrim', 'sealed-coffer', 'lantern-merchant', 'moon-well', 'moss-trail', 'moss-crawler', 'grave-brute', 'moss-camp', 'hollow-king'],
-  ['cinder-stair', 'cinder-hound', 'forge-guardian', 'forge-smith', 'ember-coffer', 'ash-merchant', 'ember-shrine', 'ash-trail', 'coal-imp', 'slag-sentry', 'ember-camp', 'cinder-drake'],
-  ['pale-bridge', 'veil-wraith', 'moon-knight', 'star-seer', 'ivory-coffer', 'veil-merchant', 'star-well', 'mist-trail', 'mist-skulk', 'oath-knight', 'star-camp', 'pale-warden'],
+  ['ashen-gate', 'crypt-skulk', 'bone-sentry', 'lost-pilgrim', 'sealed-coffer', 'lantern-merchant', 'moon-well', 'moss-trail', 'moss-crawler', 'grave-brute', 'moss-camp', 'gloom-bat', 'bog-hexer', 'hollow-king'],
+  ['cinder-stair', 'cinder-hound', 'forge-guardian', 'forge-smith', 'ember-coffer', 'ash-merchant', 'ember-shrine', 'ash-trail', 'coal-imp', 'slag-sentry', 'ember-camp', 'cinder-ooze', 'ash-acolyte', 'cinder-drake'],
+  ['pale-bridge', 'veil-wraith', 'moon-knight', 'star-seer', 'ivory-coffer', 'veil-merchant', 'star-well', 'mist-trail', 'mist-skulk', 'oath-knight', 'star-camp', 'lantern-moth', 'mirror-shade', 'pale-warden'],
 ] as const
+export const ROOMS_PER_FLOOR = 12
+export const COMBATS_PER_FLOOR = 4
 export const ROOM_IDS = [...REGION_ROOM_IDS[0], ...REGION_ROOM_IDS[1], ...REGION_ROOM_IDS[2]] as const
 export type RoomId = typeof ROOM_IDS[number]
 export const CLASS_IDS = ['wanderer', 'shade', 'ironbound'] as const
-export const RELIC_IDS = ['iron-charm', 'fleet-feather', 'ember-stone'] as const
+export const RELIC_IDS = ['iron-charm', 'fleet-feather', 'ember-stone', 'moon-thimble', 'thorn-band', 'leech-fang', 'gilded-coin', 'duelist-ribbon', 'ward-knot', 'aether-wick'] as const
 export type ClassId = typeof CLASS_IDS[number]
 export type Direction = 'left' | 'up' | 'right'
 export type Rune = 'moon' | 'flame' | 'eye'
@@ -40,7 +42,17 @@ const LEGACY_BATTLE_ROOM_IDS = [
   'crypt-skulk', 'bone-sentry', 'hollow-king', 'cinder-hound', 'forge-guardian',
   'cinder-drake', 'veil-wraith', 'moon-knight', 'pale-warden',
 ] as const
-export const BATTLE_ROOM_IDS = [...LEGACY_BATTLE_ROOM_IDS, 'moss-crawler', 'grave-brute', 'coal-imp', 'slag-sentry', 'mist-skulk', 'oath-knight'] as const
+export const BATTLE_ROOM_IDS = [
+  ...LEGACY_BATTLE_ROOM_IDS, 'moss-crawler', 'grave-brute', 'coal-imp', 'slag-sentry', 'mist-skulk', 'oath-knight',
+  'gloom-bat', 'bog-hexer', 'cinder-ooze', 'ash-acolyte', 'lantern-moth', 'mirror-shade',
+] as const
+export const BOSS_ROOM_IDS = ['hollow-king', 'cinder-drake', 'pale-warden'] as const
+export const AFFIX_IDS = ['frenzied', 'ironhide', 'gilded'] as const
+export type AffixId = typeof AFFIX_IDS[number]
+export const PERK_IDS = ['vigor', 'purse', 'provisions', 'insight'] as const
+export type PerkId = typeof PERK_IDS[number]
+export const MAX_ORDEAL = 5
+export const MAX_PERK_RANK = 3
 export type BattleRoomId = typeof BATTLE_ROOM_IDS[number]
 export const NPC_ROOM_IDS = ['lost-pilgrim', 'forge-smith', 'star-seer'] as const
 export type NpcRoomId = typeof NPC_ROOM_IDS[number]
@@ -48,6 +60,17 @@ export const INSCRIPTION_ROOM_IDS = [
   'ashen-gate', 'sealed-coffer', 'moon-well', 'cinder-stair', 'ember-coffer',
   'ember-shrine', 'pale-bridge', 'ivory-coffer', 'star-well',
 ] as const
+
+export interface EnemyStats {
+  health: number
+  attack: number
+  defense: number
+  gold: number
+  xp: number
+  weakness: Element
+  tough?: boolean
+  pattern?: readonly EnemyIntent[]
+}
 
 interface RoomBase {
   id: RoomId
@@ -57,7 +80,7 @@ interface RoomBase {
 }
 
 export type Room = RoomBase & (
-  | { id: BattleRoomId; kind: 'combat' | 'boss'; enemy: { health: number; attack: number; defense: number; gold: number; xp: number; weakness: Element; tough?: boolean } }
+  | { id: BattleRoomId; kind: 'combat' | 'boss'; enemy: EnemyStats }
   | { kind: Exclude<RoomKind, 'combat' | 'boss'> }
 )
 
@@ -81,7 +104,7 @@ const legacyPlayerSchema = z.object({
   xp: integer(0),
   level: integer(1, 10),
   potions: integer(0, 1000),
-  relics: z.array(z.enum(RELIC_IDS)).max(3),
+  relics: z.array(z.enum(RELIC_IDS)).max(RELIC_IDS.length),
 }).strict()
 
 const playerSchema = legacyPlayerSchema.extend({
@@ -116,7 +139,7 @@ const baseGameSchema = z.object({
 type CommonGame = Omit<z.infer<typeof baseGameSchema>, 'deck'> & { deck: RoomId[] }
 
 function validateCommon(game: CommonGame, context: z.RefinementCtx, expanded = false) {
-  const expectedBoss = ['hollow-king', 'cinder-drake', 'pale-warden'][game.floor - 1]
+  const expectedBoss = BOSS_ROOM_IDS[game.floor - 1]
   const regionIds: readonly string[] = expanded
     ? REGION_ROOM_IDS[game.floor - 1] ?? []
     : LEGACY_ROOM_IDS.slice((game.floor - 1) * 8, game.floor * 8)
@@ -164,6 +187,9 @@ const feedbackSchema = z.object({
   playerDamage: integer(0),
   healing: integer(0),
   text: z.string().max(500),
+  gold: z.number().int().min(-1_000_000).max(1_000_000).default(0),
+  xp: integer(0).default(0),
+  levels: integer(0, 9).default(0),
 }).strict()
 
 const versionTwoGameFields = baseGameSchema.extend({
@@ -202,8 +228,8 @@ function validateEncounter(game: EncounterGame, context: z.RefinementCtx, expand
       && game.discovered.includes(game.combat.roomId)
       && game.combat.health <= game.combat.maxHealth
       && (game.combat.result === 'victory' ? game.combat.health === 0 : game.combat.health > 0)
-      && (game.combat.phase === 1 || ['hollow-king', 'cinder-drake', 'pale-warden'].includes(game.combat.roomId))
-      && (!['hollow-king', 'cinder-drake', 'pale-warden'].includes(game.combat.roomId)
+      && (game.combat.phase === 1 || BOSS_ROOM_IDS.some((roomId) => roomId === game.combat?.roomId))
+      && (!BOSS_ROOM_IDS.some((roomId) => roomId === game.combat?.roomId)
         || game.combat.phase === 2 || game.combat.health > Math.ceil(game.combat.maxHealth / 2))
     ))
   if (!valid) {
@@ -214,8 +240,8 @@ function validateEncounter(game: EncounterGame, context: z.RefinementCtx, expand
 const versionTwoGameSchema = versionTwoGameFields.superRefine((game, context) => validateEncounter(game, context))
 
 const gameSchema = versionTwoGameFields.extend({
-  roomIndex: integer(0, 11),
-  deck: z.array(z.enum(ROOM_IDS)).min(1).max(12),
+  roomIndex: integer(0, ROOMS_PER_FLOOR - 1),
+  deck: z.array(z.enum(ROOM_IDS)).min(1).max(ROOMS_PER_FLOOR),
   roomsCleared: integer(0, 36),
   discovered: z.array(z.enum(ROOM_IDS)).max(36),
   combat: combatSchema.nullable(),
@@ -230,6 +256,12 @@ const gameSchema = versionTwoGameFields.extend({
   worldExplored: z.array(z.enum(DESTINATION_IDS)).max(9),
   giftReturns: z.array(z.enum(ADVENTURER_IDS)).max(3),
   giftClaims: z.array(z.enum(ADVENTURER_IDS)).max(3),
+  ordeal: integer(0, MAX_ORDEAL).default(0),
+  elites: z.array(z.object({ roomId: z.enum(BATTLE_ROOM_IDS), affix: z.enum(AFFIX_IDS) }).strict()).max(ROOMS_PER_FLOOR).default([]),
+  stats: z.object({
+    slain: integer(0), elites: integer(0), bosses: integer(0, 3),
+    goldEarned: integer(0), damageDealt: integer(0), damageTaken: integer(0),
+  }).strict().default({ slain: 0, elites: 0, bosses: 0, goldEarned: 0, damageDealt: 0, damageTaken: 0 }),
 }).strict().superRefine((game, context) => {
   validateEncounter(game, context, true)
   const visit = game.visit
@@ -240,6 +272,9 @@ const gameSchema = versionTwoGameFields.extend({
     && new Set(game.worldExplored).size === game.worldExplored.length
     && new Set(game.giftReturns).size === game.giftReturns.length
     && new Set(game.giftClaims).size === game.giftClaims.length
+    && new Set(game.elites.map((entry) => entry.roomId)).size === game.elites.length
+    && game.elites.every((entry) => game.deck.includes(entry.roomId) && !BOSS_ROOM_IDS.some((id) => id === entry.roomId))
+    && game.stats.elites <= game.stats.slain && game.stats.bosses <= game.stats.slain
     && game.giftClaims.every((id) => game.giftReturns.includes(id))
     && game.worldExplored.every((id) => DESTINATIONS[id].kind === 'city' && DESTINATIONS[id].floor <= game.floor)
     && game.npcRewards.every((id) => REGION_ROOM_IDS.slice(0, game.floor).flat().some((roomId) => roomId === id))
@@ -257,9 +292,31 @@ const gameSchema = versionTwoGameFields.extend({
   if (!valid) context.addIssue({ code: 'custom', message: 'The saved journey, side trip, or gift state is inconsistent.' })
 })
 
+const perkRank = integer(0, MAX_PERK_RANK).default(0)
+const recordsSchema = z.object({
+  bestFloor: integer(1, 3),
+  wins: integer(0),
+  runs: integer(0).default(0),
+  bestRooms: integer(0, 36).default(0),
+  renown: integer(0).default(0),
+  renownEarned: integer(0).default(0),
+  ordeal: integer(0, MAX_ORDEAL).default(0),
+  perks: z.object({ vigor: perkRank, purse: perkRank, provisions: perkRank, insight: perkRank }).strict()
+    .default({ vigor: 0, purse: 0, provisions: 0, insight: 0 }),
+  bestiary: z.object({
+    seen: z.array(z.enum(BATTLE_ROOM_IDS)).max(BATTLE_ROOM_IDS.length),
+    slain: z.partialRecord(z.enum(BATTLE_ROOM_IDS), integer(1)),
+  }).strict().default({ seen: [], slain: {} }),
+}).strict().superRefine((records, context) => {
+  const seen = records.bestiary.seen
+  const valid = records.renown <= records.renownEarned && new Set(seen).size === seen.length
+    && BATTLE_ROOM_IDS.every((id) => !records.bestiary.slain[id] || seen.includes(id))
+  if (!valid) context.addIssue({ code: 'custom', message: 'The saved legacy records are inconsistent.' })
+})
+
 const savedFields = {
   settings: z.object({ sound: z.boolean(), hints: z.boolean() }).strict(),
-  records: z.object({ bestFloor: integer(1, 3), wins: integer(0) }).strict(),
+  records: recordsSchema,
 }
 
 export const legacySavedGameSchema = z.object({
@@ -297,6 +354,13 @@ export type SavedGame = z.infer<typeof savedGameSchema>
 export type LegacySavedGame = z.infer<typeof legacySavedGameSchema>
 export type VersionTwoSavedGame = z.infer<typeof versionTwoSavedGameSchema>
 export type Settings = SavedGame['settings']
+export type Records = SavedGame['records']
+export type RunStats = GameState['stats']
+export type Elite = GameState['elites'][number]
+
+export function createRecords(): Records {
+  return recordsSchema.parse({ bestFloor: 1, wins: 0 })
+}
 
 export type GameAction =
   | { type: 'CHOOSE'; direction: Direction }

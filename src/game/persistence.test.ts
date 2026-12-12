@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createSocialState } from '../social/types'
 import { createRun, gameReducer } from './engine'
 import { loadSave, SAVE_KEY, VERSION_TWO_SAVE_KEY, writeSave } from './persistence'
-import { savedGameSchema, versionTwoSavedGameSchema } from './types'
+import { createRecords, savedGameSchema, versionTwoSavedGameSchema } from './types'
 import type { GameState, RoomId, SavedGame } from './types'
 
 const route: RoomId[] = [
@@ -27,7 +27,7 @@ describe('social save migration and integrity', () => {
     const fighting = gameReducer(base, { type: 'CHOOSE', direction: 'up' })
     const old = versionTwoSavedGameSchema.parse({
       version: 2, game: versionTwoGame(fighting),
-      settings: { sound: true, hints: false }, records: { bestFloor: 2, wins: 1 },
+      settings: { sound: true, hints: false }, records: { ...createRecords(), bestFloor: 2, wins: 1 },
     })
     const values = new Map([[VERSION_TWO_SAVE_KEY, JSON.stringify(old)]])
     const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value) } }
@@ -51,7 +51,7 @@ describe('social save migration and integrity', () => {
     const game = gameReducer({ ...createRun(12345), roomsCleared: 5 }, { type: 'START_VISIT', destinationId: 'mossmere' })
     const save: SavedGame = {
       version: 3, game, social: createSocialState(),
-      settings: { sound: false, hints: true }, records: { bestFloor: 1, wins: 0 },
+      settings: { sound: false, hints: true }, records: createRecords(),
     }
     let value: string | null = null
     expect(writeSave(save, { setItem: (_key, payload) => { value = payload } })).toBeNull()
@@ -62,7 +62,7 @@ describe('social save migration and integrity', () => {
   it('rejects forged cooldowns, claims, and conflicting encounter/visit state', () => {
     const save: SavedGame = {
       version: 3, game: createRun(12345), social: createSocialState(),
-      settings: { sound: false, hints: true }, records: { bestFloor: 1, wins: 0 },
+      settings: { sound: false, hints: true }, records: createRecords(),
     }
     for (const game of [
       { ...save.game, lastSideTripAt: 5 },
@@ -76,7 +76,7 @@ describe('social save migration and integrity', () => {
 
   it('does not silently roll back a corrupt newer save to a valid legacy one', () => {
     const base = { ...createRun(12345), deck: [...route] }
-    const old = { version: 2, game: versionTwoGame(base), settings: { sound: false, hints: true }, records: { bestFloor: 1, wins: 0 } }
+    const old = { version: 2, game: versionTwoGame(base), settings: { sound: false, hints: true }, records: createRecords() }
     const values = new Map([[SAVE_KEY, '{damaged'], [VERSION_TWO_SAVE_KEY, JSON.stringify(old)]])
     const result = loadSave({ getItem: (key) => values.get(key) ?? null })
     expect(result.save).toBeNull()

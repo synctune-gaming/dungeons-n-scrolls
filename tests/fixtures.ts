@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { createRun } from '../src/game/engine'
 import { ROOMS } from '../src/game/content'
 import { SAVE_KEY } from '../src/game/persistence'
-import { savedGameSchema } from '../src/game/types'
+import { createRecords, savedGameSchema } from '../src/game/types'
 import type { GameState, Player, RoomId, SavedGame } from '../src/game/types'
 import { createSocialState } from '../src/social/types'
 
@@ -40,7 +40,7 @@ export async function enter(page: Page, room: RoomId = 'ashen-gate', player: Par
 export async function loadGame(page: Page, game: GameState) {
   const save: SavedGame = {
     version: 3, game, social: createSocialState(),
-    settings: { sound: false, hints: true }, records: { bestFloor: 1, wins: 0 },
+    settings: { sound: false, hints: true }, records: createRecords(),
   }
   await page.addInitScript(({ key, payload }) => {
     if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(payload))

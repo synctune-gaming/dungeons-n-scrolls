@@ -20,7 +20,8 @@ import { GiftChat } from './components/GiftChat'
 import { CLASSES, getDialogue, REGIONS, ROOMS, SPELLS } from './game/content'
 import { createRun, experienceTarget, gameReducer, getRoom, npcResponseUnavailable, spellUnavailable } from './game/engine'
 import { loadSave, writeSave } from './game/persistence'
-import { CLASS_IDS, NPC_ROOM_IDS, SPELL_IDS } from './game/types'
+import { CLASS_IDS, createRecords, NPC_ROOM_IDS, SPELL_IDS } from './game/types'
+import { recordProgress } from './game/legacy'
 import type { ClassId, Direction, GameAction, GameState, RoomKind, Rune, SavedGame } from './game/types'
 import { useReducedMotion } from './useReducedMotion'
 import { createSocialState } from './social/types'
@@ -104,7 +105,7 @@ export default function App() {
     game: createRun(randomSeed()),
     social: createSocialState(),
     settings: { sound: false, hints: true },
-    records: { bestFloor: 1, wins: 0 },
+    records: createRecords(),
   }, error: null }))
   const save = session.save
   const setSave = useCallback((update: SetStateAction<SavedGame>) => {
@@ -194,10 +195,7 @@ export default function App() {
       const next = gameReducer(current.game, action)
       return {
         ...current, game: next,
-        records: {
-          bestFloor: Math.max(current.records.bestFloor, next.floor),
-          wins: current.records.wins + (current.game.status !== 'won' && next.status === 'won' ? 1 : 0),
-        },
+        records: recordProgress(current.records, current.game, next),
       }
     })
     playSound(action)
