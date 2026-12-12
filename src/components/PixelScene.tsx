@@ -154,13 +154,13 @@ function ambience(context: Context, room: Room, floor: number, theme: Theme, see
   }
 }
 
-function intentMark(context: Context, combat: Combat, marks: Marks, time: number, scale: number) {
+function intentMark(context: Context, combat: Combat, marks: Marks, time: number, scale: number, lift: number) {
   if (combat.frozenTurns > 0) return
   const [headX, headY] = marks.head
   const [handX, handY] = marks.hands
   const pulse = 0.5 + Math.sin(time * 6) * 0.5
   if (combat.intent === 'heavy') {
-    const y = headY - 15 * scale - pulse * 2
+    const y = headY - 15 * scale - pulse * 2 - lift
     glow(context, headX, y, 16, '#e0503c60')
     shape(context, '#17161c', headX - 4, y - 11, headX + 4, y - 11, headX + 3, y + 1, headX - 3, y + 1)
     shape(context, '#ff8a6a', headX - 3, y - 10, headX + 3, y - 10, headX + 2, y, headX - 2, y)
@@ -275,7 +275,7 @@ function renderFrame(
         shape(context, '#17161c', headX - 8, headY - 5 + bob, headX - 8, headY - 14 + bob, headX - 4, headY - 10 + bob, headX, headY - 16 + bob, headX + 4, headY - 10 + bob, headX + 8, headY - 14 + bob, headX + 8, headY - 5 + bob)
         shape(context, AFFIX_OUTLINES[affix], headX - 7, headY - 6 + bob, headX - 7, headY - 12 + bob, headX - 4, headY - 9 + bob, headX, headY - 14 + bob, headX + 4, headY - 9 + bob, headX + 7, headY - 12 + bob, headX + 7, headY - 6 + bob)
       }
-      if (fighting && known) intentMark(context, combat, marks, clock, scale)
+      if (fighting && known) intentMark(context, combat, marks, clock, scale, affix ? 14 : 0)
     }
     if (fighting) combatConditions(context, combat, 160, groundY, scale, foregroundTop + foregroundHeight, clock)
   }

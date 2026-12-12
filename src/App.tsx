@@ -4,7 +4,7 @@ import {
   ArrowLeft, ArrowRight, ArrowUp, Backpack, BookOpen, Check,
   ChevronRight, Coins, Compass, DoorOpen, Ellipsis, Eye, Flame,
   FlaskConical, Heart, HelpCircle, Map, Moon, Plus, ScrollText, Search,
-  Settings as SettingsIcon, Skull, Sparkles, Swords, UserRound, X,
+  Settings as SettingsIcon, Skull, Sparkles, Swords, Trophy, UserRound, X,
   CircleHelp, WandSparkles,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -18,12 +18,12 @@ import { StoriesStrip, StoryViewer } from './components/Stories'
 import { ExplorePage, DestinationView } from './components/Explore'
 import { GiftChat } from './components/GiftChat'
 import { Bestiary } from './components/Bestiary'
-import { CLASSES, getDialogue, REGIONS, ROOMS, SPELLS } from './game/content'
+import { CLASSES, getDialogue, ORDEALS, PERKS, REGIONS, ROOMS, SPELLS } from './game/content'
 import { createRun, experienceTarget, gameReducer, getRoom, npcResponseUnavailable, spellUnavailable } from './game/engine'
 import { loadSave, writeSave } from './game/persistence'
-import { CLASS_IDS, createRecords, NPC_ROOM_IDS, SPELL_IDS } from './game/types'
-import { recordProgress } from './game/legacy'
-import type { ClassId, Direction, GameAction, GameState, RoomKind, Rune, SavedGame } from './game/types'
+import { CLASS_IDS, createRecords, MAX_PERK_RANK, NPC_ROOM_IDS, PERK_IDS, SPELL_IDS } from './game/types'
+import { abandonRun, buyPerk, dailySeed, parseSeed, perkCost, perkUnavailable, recordProgress, runRenown } from './game/legacy'
+import type { ClassId, Direction, GameAction, GameState, PerkId, RoomKind, Rune, SavedGame } from './game/types'
 import { useReducedMotion } from './useReducedMotion'
 import { createSocialState } from './social/types'
 import type { AdventurerId, SocialAction } from './social/types'
@@ -45,6 +45,8 @@ const KIND_ICONS: Record<RoomKind, LucideIcon> = {
   shop: Coins, shrine: Sparkles, boss: Skull,
 }
 const RUNE_ICONS: Record<Rune, LucideIcon> = { moon: Moon, flame: Flame, eye: Eye }
+const PERK_ICONS: Record<PerkId, LucideIcon> = { vigor: Heart, purse: Coins, provisions: FlaskConical, insight: WandSparkles }
+type SeedMode = 'random' | 'daily' | 'custom'
 
 function randomSeed() {
   return crypto.getRandomValues(new Uint32Array(1))[0] ?? 1
@@ -119,6 +121,9 @@ export default function App() {
   const [story, setStory] = useState<{ id: AdventurerId; index: number } | null>(null)
   const storyTrigger = useRef<HTMLElement | null>(null)
   const [nextClass, setNextClass] = useState<ClassId>(save.game.player.classId)
+  const [nextOrdeal, setNextOrdeal] = useState(save.game.ordeal)
+  const [seedMode, setSeedMode] = useState<SeedMode>('random')
+  const [seedText, setSeedText] = useState('')
   const [lastDirection, setLastDirection] = useState<Direction>('up')
   const [animating, setAnimating] = useState(false)
   const reducedMotion = useReducedMotion()
@@ -246,12 +251,19 @@ export default function App() {
     return () => document.removeEventListener('keydown', handleKey)
   }, [act, blocked, choose])
 
+  const typedSeed = parseSeed(seedText)
+  const seedInvalid = seedMode === 'custom' && typedSeed === null
+
   function newRun() {
-    const seed = randomSeed()
-    setSave((current) => ({
-      ...current,
-      game: createRun(seed, nextClass, current.game.runNumber + 1),
-    }))
+    if (seedInvalid) return
+    const seed = seedMode === 'daily' ? dailySeed(new Date()) : seedMode === 'custom' && typedSeed !== null ? typedSeed : randomSeed()
+    setSave((current) => {
+      const records = abandonRun(current.records, current.game)
+      return {
+        ...current, records,
+        game: createRun(seed, nextClass, current.game.runNumber + 1, { ordeal: Math.min(nextOrdeal, records.ordeal), perks: records.perks }),
+      }
+    })
     setPanel(null)
     setStory(null)
     setScreen({ type: 'timeline' })
@@ -269,6 +281,7 @@ export default function App() {
     { panel: 'journal', label: 'Journal', icon: BookOpen },
     { panel: 'map', label: 'Map', icon: Map },
     { panel: 'bestiary', label: 'Bestiary', icon: Skull },
+    { panel: 'legacy', label: 'Legacy', icon: Trophy },
   ]
   const warning = saveError ?? session.error ?? notice
   const npcId = NPC_ROOM_IDS.find((id) => id === room.id)
@@ -276,7 +289,7 @@ export default function App() {
   function navigate(next: Screen) { setPanel(null); setStory(null); setScreen(next) }
   function openProfile(id: AdventurerId) { navigate({ type: 'adventurer', id, origin: primaryScreen }) }
   function openStory(id: AdventurerId) { storyTrigger.current = dialogTrigger.current; setPanel(null); setStory({ id, index: 0 }) }
-  function restart() { setNextClass(player.classId); setPanel('restart') }
+  function restart() { setNextClass(player.classId); setNextOrdeal(Math.min(game.ordeal, save.records.ordeal)); setSeedMode('random'); setPanel('restart') }
 
   return (
     <div className={`app-shell ${gameplay ? 'gameplay-shell' : ''}`} onClickCapture={(event) => {
@@ -401,7 +414,7 @@ export default function App() {
         <div className="inventory-item"><span className="item-icon"><FlaskConical size={24} /></span><div><h3>Healing tonic <span className="item-count">x{player.potions}</span></h3><p>Restores up to 24 health. A little courage in a bottle.</p></div><button className="outline-button" aria-label="Drink healing tonic" disabled={inventoryBlocked || player.potions === 0 || player.health === player.maxHealth} onClick={() => act({ type: 'DRINK_POTION' })}>Drink</button></div>
         <div className="inventory-item"><span className="item-icon aether-icon"><WandSparkles size={24} /></span><div><h3>Aether vial <span className="item-count">x{player.aether}</span></h3><p>Restores up to 14 mana. A stolen breath of starlight.</p></div><button className="outline-button" aria-label="Drink aether vial" disabled={inventoryBlocked || player.aether === 0 || player.mana === player.maxMana} onClick={() => act({ type: 'DRINK_AETHER' })}>Drink</button></div>
         {game.visit && <p className="modal-footnote" role="status">Finish your side trip before drinking supplies.</p>}
-        <h3 className="inventory-heading">Equipped relics<span>{player.relics.length} / 3</span></h3>
+        <h3 className="inventory-heading">Equipped relics<span>{player.relics.length} carried</span></h3>
         <RelicList relics={player.relics} />
         <p className="modal-footnote">Drinking in battle spends your turn. Relics apply automatically and last for this run. A new adventure starts with a fresh satchel.</p>
       </Modal>}
@@ -425,11 +438,27 @@ export default function App() {
       {panel === 'map' && <Modal restoreFocusTo={dialogTrigger.current} title="A road into the unknown" eyebrow="Your journey" onClose={() => setPanel(null)} className="map-modal">
         <div className="region-list">{REGIONS.map((entry) => <div className={`map-region ${entry.floor === game.floor ? 'active' : ''}`} key={entry.floor}><span>{entry.floor < game.floor || game.status === 'won' ? <Check size={18} /> : entry.floor === game.floor ? <Compass size={18} /> : <CircleHelp size={18} />}</span><div><h3>{entry.floor <= game.floor ? entry.name : 'Uncharted region'}</h3><p>{entry.floor <= game.floor ? entry.dungeon : '???'}</p></div><small>{entry.floor < game.floor || game.status === 'won' ? 'Cleared' : entry.floor === game.floor ? 'Exploring' : 'Undiscovered'}</small></div>)}</div>
         <h3 className="inventory-heading">Your current path<span>{game.roomIndex + 1} / {game.deck.length}</span></h3><Journey game={game} />
-        <div className="map-records"><span>Best floor<strong>{save.records.bestFloor} / 3</strong></span><span>Completed adventures<strong>{save.records.wins}</strong></span><span>Run seed<strong>{game.seed.toString(16).toUpperCase()}</strong></span></div>
+        <div className="map-records"><span>Best floor<strong>{save.records.bestFloor} / 3</strong></span><span>Completed adventures<strong>{save.records.wins}</strong></span><span>Run seed<strong>{game.seed.toString(16).toUpperCase()}</strong></span><span>Farthest run<strong>{save.records.bestRooms} rooms</strong></span><span>This road<strong>{ORDEALS[game.ordeal]?.name}</strong></span></div>
       </Modal>}
 
       {panel === 'bestiary' && <Modal restoreFocusTo={dialogTrigger.current} title="What waits below" eyebrow="Bestiary" onClose={() => setPanel(null)} className="bestiary-modal">
         <Bestiary records={save.records} />
+      </Modal>}
+
+      {panel === 'legacy' && <Modal restoreFocusTo={dialogTrigger.current} title="What you carry forward" eyebrow="Legacy" onClose={() => setPanel(null)} className="legacy-modal">
+        <p className="modal-description">Every adventure that ends, by victory, defeat, or a fresh start, leaves renown behind. Spend it on memories that shape each new adventurer.</p>
+        <p className="legacy-balance" role="status"><Trophy size={22} /><strong>{save.records.renown}</strong><span>renown to spend</span></p>
+        <div className="map-records legacy-records"><span>Adventures ended<strong>{save.records.runs}</strong></span><span>Completed<strong>{save.records.wins}</strong></span><span>Renown earned<strong>{save.records.renownEarned}</strong></span><span>Hardest road open<strong>{ORDEALS[save.records.ordeal]?.name}</strong></span></div>
+        <h3 className="inventory-heading">Memories<span>Apply from your next adventure</span></h3>
+        {PERK_IDS.map((id) => {
+          const perk = PERKS[id]
+          const Icon = PERK_ICONS[id]
+          const rank = save.records.perks[id]
+          const cost = perkCost(save.records, id)
+          const reason = perkUnavailable(save.records, id)
+          return <div className="inventory-item perk-item" key={id}><span className="item-icon"><Icon size={24} /></span><div><h3>{perk.name} <span className="item-count">Rank {rank} / {MAX_PERK_RANK}</span></h3><p>{perk.description}</p><span className="relic-flavor">{rank > 0 ? `Now: ${perk.ranks[rank - 1]}. ` : ''}{rank < MAX_PERK_RANK ? `Next: ${perk.ranks[rank]}.` : 'Fully remembered.'}</span></div><button className="outline-button" aria-label={cost === null ? `${perk.name} is fully remembered` : `Strengthen ${perk.name} for ${cost} renown`} title={reason ?? perk.ranks[rank]} disabled={Boolean(reason)} onClick={() => setSave((current) => ({ ...current, records: buyPerk(current.records, id) }))}>{cost === null ? 'Max' : `${cost} renown`}</button></div>
+        })}
+        <p className="modal-footnote">{game.status === 'active' ? `This adventure is worth ${runRenown(game)} renown so far. ` : ''}Harder roads pay more: finish an adventure to open the next ordeal.</p>
       </Modal>}
 
       {panel === 'help' && <Modal restoreFocusTo={dialogTrigger.current} title="One more scroll." eyebrow="How to play" onClose={() => setPanel(null)}>
@@ -437,7 +466,7 @@ export default function App() {
         <div className="help-controls"><div><ArrowUp /><span><strong>Swipe up or scroll down</strong>Explore, approach a foe, or strike in battle.</span></div><div><ArrowLeft /><span><strong>Swipe left</strong>Talk, sneak past, or guard in battle.</span></div><div><ArrowRight /><span><strong>Swipe right</strong>Reveal, trade, escape, or dodge in battle.</span></div></div>
         <p className="modal-description">Every room has its own choices. Tap glowing discoveries to talk, inspect an inscription, or open a chest. Arrow keys work too; keys 1-5 cast spells, P drinks a tonic, and A drinks aether.</p>
         <p className="modal-description">New floors have twelve rooms and monsters of different toughness. Search opens playable side trips after every five completed dungeon rooms. Profiles and stories feature fictional adventurers; preset-only chats offer free gifts and up to three small return-gift boosts per run.</p>
-        <div className="help-rules"><p><Heart size={17} /><span><strong>Keep your light alive.</strong> At zero health, your run ends. Tonics and spells restore health, but drinking in battle spends a turn.</span></p><p><Swords size={17} /><span><strong>Read the enemy's next move.</strong> Guard to soften blows and regain mana. Dodge physical attacks. Use wards against curses and spells against raised guards.</span></p><p><Skull size={17} /><span><strong>A guardian has a second face.</strong> Bosses awaken into another phase at half health. No single attack can finish both phases.</span></p><p><Backpack size={17} /><span><strong>Leave room for the unknown.</strong> Unidentified rooms stay hidden on your map, even if you sneak past them. Relics and levels last for one run.</span></p><p><Eye size={17} /><span><strong>Chests like nimble fingers.</strong> Dexterity 8 bypasses rune locks. Otherwise, solve the three-symbol puzzle.</span></p></div>
+        <div className="help-rules"><p><Heart size={17} /><span><strong>Keep your light alive.</strong> At zero health, your run ends. Tonics and spells restore health, but drinking in battle spends a turn.</span></p><p><Swords size={17} /><span><strong>Read the enemy's next move.</strong> Guard to soften blows and regain mana. Dodge physical attacks. Use wards against curses and spells against raised guards.</span></p><p><Skull size={17} /><span><strong>A guardian has a second face.</strong> Bosses awaken into another phase at half health. No single attack can finish both phases.</span></p><p><Backpack size={17} /><span><strong>Leave room for the unknown.</strong> Unidentified rooms stay hidden on your map, even if you sneak past them. Relics and levels last for one run.</span></p><p><Sparkles size={17} /><span><strong>Elites carry a mark.</strong> A frenzied, ironhide, or gilded foe is stronger and drops a relic or a tonic. Each floor draws its rooms from a larger pool, so no two routes match.</span></p><p><Trophy size={17} /><span><strong>Nothing is wasted.</strong> Every ended adventure pays renown for lasting memories in Legacy. Winning opens a harder ordeal that pays more. Foes you reveal stay sketched in the Bestiary.</span></p><p><Eye size={17} /><span><strong>Chests like nimble fingers.</strong> Dexterity 8 bypasses rune locks. Otherwise, solve the three-symbol puzzle.</span></p></div>
         <button className="gold-button full-width" onClick={() => setPanel(null)}>Back to the adventure<ArrowRight size={16} /></button>
       </Modal>}
 
@@ -445,13 +474,21 @@ export default function App() {
         <label className="setting-row"><span><strong>Sound effects</strong><small>Quiet, retro tones for your choices.</small></span><input type="checkbox" checked={save.settings.sound} onChange={toggleSound} /></label>
         <label className="setting-row"><span><strong>Gesture hints</strong><small>Show direction arrows on encounter choices.</small></span><input type="checkbox" checked={save.settings.hints} onChange={(event) => { const hints = event.currentTarget.checked; setSave((current) => ({ ...current, settings: { ...current.settings, hints } })) }} /></label>
         <p className="modal-footnote">Atmosphere, creature movement, and spell effects follow your device's reduced-motion setting. Background animation pauses in hidden tabs and behind dialogs. Progress stays in this browser.</p>
-        <button className="outline-button full-width" onClick={() => { setNextClass(player.classId); setPanel('restart') }}><Plus size={16} />Start a new adventure</button>
+        <button className="outline-button full-width" onClick={restart}><Plus size={16} />Start a new adventure</button>
       </Modal>}
 
       {panel === 'restart' && <Modal restoreFocusTo={dialogTrigger.current} title={game.status === 'active' ? 'A different path awaits.' : 'Your next story starts here.'} eyebrow="New adventure" onClose={() => setPanel(null)}>
-        <p className="modal-description">{game.status === 'active' ? 'This ends your current run. Your gold, levels, relics, and gift boosts reset; your best floor and completed adventures stay.' : 'A fresh route, a full health bar, and another chance. Your best floor and completed adventures stay with you.'} Your profile, following, and conversations stay in this browser.</p>
+        <p className="modal-description">{game.status === 'active' ? 'This ends your current run. Your gold, levels, relics, and gift boosts reset; your renown, legacy, bestiary, and records stay.' : 'A fresh route, a full health bar, and another chance. Your renown, legacy, bestiary, and records stay with you.'} Your profile, following, and conversations stay in this browser.</p>
         <fieldset className="class-picker"><legend>Choose your adventurer</legend>{CLASS_IDS.map((id) => <label key={id} className={nextClass === id ? 'selected' : ''}><input type="radio" name="class" value={id} checked={nextClass === id} onChange={() => setNextClass(id)} /><span><strong>{CLASSES[id].name}</strong><small>{CLASSES[id].title}</small><span className="class-numbers">HP {CLASSES[id].stats.maxHealth} <span>/</span> STR {CLASSES[id].stats.strength} <span>/</span> DEX {CLASSES[id].stats.dexterity}</span></span></label>)}</fieldset>
-        <button className="gold-button full-width" onClick={newRun}>Begin a new adventure<ArrowRight size={17} /></button>
+        {save.records.ordeal > 0 ? <fieldset className="class-picker road-picker"><legend>Choose your road</legend>{ORDEALS.slice(0, save.records.ordeal + 1).map((ordeal, index) => <label key={ordeal.name} className={nextOrdeal === index ? 'selected' : ''}><input type="radio" name="ordeal" value={index} checked={nextOrdeal === index} onChange={() => setNextOrdeal(index)} /><span><strong>{ordeal.name}</strong><span className="class-numbers">{ordeal.description}</span></span></label>)}</fieldset> : <p className="modal-footnote road-hint">Complete an adventure to open the first ordeal: a harder road that pays more renown.</p>}
+        <fieldset className="class-picker seed-picker"><legend>Choose your route</legend>
+          <label className={seedMode === 'random' ? 'selected' : ''}><input type="radio" name="seed" checked={seedMode === 'random'} onChange={() => setSeedMode('random')} /><span><strong>A fresh route</strong><span className="class-numbers">A new random seed.</span></span></label>
+          <label className={seedMode === 'daily' ? 'selected' : ''}><input type="radio" name="seed" checked={seedMode === 'daily'} onChange={() => setSeedMode('daily')} /><span><strong>Today's route</strong><span className="class-numbers">Seed {dailySeed(new Date()).toString(16).toUpperCase()}. The same dungeon for everyone today.</span></span></label>
+          <label className={seedMode === 'custom' ? 'selected' : ''}><input type="radio" name="seed" checked={seedMode === 'custom'} onChange={() => setSeedMode('custom')} /><span><strong>A shared seed</strong><span className="class-numbers">Replay a route from any map screen.</span></span></label>
+          {seedMode === 'custom' && <label className="seed-entry"><span>Run seed</span><input type="text" inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={8} placeholder="1A2B3C4D" value={seedText} aria-invalid={seedInvalid} aria-describedby="seed-help" onChange={(event) => setSeedText(event.currentTarget.value)} /><small id="seed-help">{seedInvalid ? 'Enter 1 to 8 characters, using 0-9 and A-F.' : 'Looks good.'}</small></label>}
+        </fieldset>
+        {game.status === 'active' && <p className="modal-footnote" role="status">Ending this adventure now banks {runRenown(game)} renown.</p>}
+        <button className="gold-button full-width" disabled={seedInvalid} onClick={newRun}>Begin a new adventure<ArrowRight size={17} /></button>
       </Modal>}
     </div>
   )

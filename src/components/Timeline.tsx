@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUp, Backpack, Crown, DoorOpen, Eye, Flame, FlaskConical, Heart, Map, UserRound, WandSparkles } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUp, Backpack, Coins, Crown, DoorOpen, Eye, Flame, FlaskConical, Heart, Map, Sparkles, UserRound, WandSparkles } from 'lucide-react'
 import { getRegion, ROOMS } from '../game/content'
-import { getChoices, getElite, getRoom, getRoomPresentation } from '../game/engine'
+import { experienceTarget, getChoices, getElite, getRoom, getRoomPresentation } from '../game/engine'
+import { runRenown } from '../game/legacy'
 import { INSCRIPTION_ROOM_IDS } from '../game/types'
 import type { Direction, GameAction, GameState, SavedGame } from '../game/types'
 import { useRoomGestures } from '../useRoomGestures'
@@ -55,6 +56,9 @@ export function Timeline({ save, blocked, interactionOpen, lastDirection, reduce
   const victorious = game.combat?.result === 'victory'
   const inscription = INSCRIPTION_ROOM_IDS.some((id) => id === room.id)
   const readInscription = game.searched.some((id) => id === room.id)
+  const critical = game.status === 'active' && player.health <= player.maxHealth * 0.25
+  const reward = game.feedback
+  const rewarded = reward.gold !== 0 || reward.xp > 0 || reward.levels > 0
   const dock = useRef<HTMLDivElement>(null)
   const status = useRef<HTMLElement>(null)
   const [foregroundInsets, setForegroundInsets] = useState({ top: 0, bottom: 0 })
@@ -87,6 +91,7 @@ export function Timeline({ save, blocked, interactionOpen, lastDirection, reduce
               <div className="scene-frame">
                 <PixelScene room={room} floor={game.floor} seed={game.seed + game.roomIndex} known={presentation.known} combat={game.combat} feedback={game.feedback} reducedMotion={reducedMotion} paused={interactionOpen || game.status !== 'active'} foregroundInsets={foregroundInsets} affix={elite?.affix ?? null} />
                 <div className="scene-shade" />
+                {critical && <div className="danger-vignette" aria-hidden="true" />}
                 <div className="scene-interactions" style={foregroundInsets}>
                 {game.feedback.type === 'reveal' && <div className="discovery-flare" key={`reveal-${game.feedback.id}`} aria-hidden="true"><span>Discovered</span></div>}
                 {game.feedback.type === 'phase' && <div className="phase-flare" key={`phase-${game.feedback.id}`} aria-hidden="true"><span>Something else awakens</span></div>}
@@ -98,7 +103,12 @@ export function Timeline({ save, blocked, interactionOpen, lastDirection, reduce
                   {fighting && <button className={`scene-hotspot lantern-hotspot ${game.studied ? 'spent' : ''}`} aria-label="Study enemy" disabled={blocked || game.studied || player.mana < 3} onClick={() => onAction({ type: 'STUDY_ENEMY' })}><Eye size={16} /><span>{game.studied ? 'Known' : '3 mana'}</span></button>}
                   {fighting && room.kind === 'combat' && <button className="scene-hotspot retreat-hotspot" aria-label="Retreat" disabled={blocked} onClick={() => onAction({ type: 'FLEE' })}><DoorOpen size={16} /><span>Retreat</span></button>}
                 </div>}
-                {victorious && <div className="victory-reveal"><Crown size={23} /><strong>{room.kind === 'boss' ? 'The passage opens.' : 'The path is clear.'}</strong><span>Gold and experience collected</span></div>}
+                {victorious && <div className="victory-reveal"><Crown size={23} /><strong>{room.kind === 'boss' ? 'The passage opens.' : 'The path is clear.'}</strong><span>{reward.gold > 0 || reward.xp > 0 ? `+${reward.gold} gold / +${reward.xp} XP${reward.levels > 0 ? ' / Level up' : ''}` : 'Gold and experience collected'}</span></div>}
+                {rewarded && !victorious && game.status === 'active' && <div className="reward-toasts" key={`reward-${reward.id}`} aria-hidden="true">
+                  {reward.gold !== 0 && <span className={reward.gold > 0 ? 'toast-gold' : 'toast-spent'}><Coins size={12} />{reward.gold > 0 ? '+' : ''}{reward.gold}</span>}
+                  {reward.xp > 0 && <span className="toast-xp"><Sparkles size={12} />+{reward.xp} XP</span>}
+                  {reward.levels > 0 && <span className="toast-level">Level {player.level}</span>}
+                </div>}
                 </div>
               </div>
             </div>
@@ -106,7 +116,7 @@ export function Timeline({ save, blocked, interactionOpen, lastDirection, reduce
         </div>
         <header className="adventure-header">
           <h1 id="screen-heading" tabIndex={-1} className="sr-only">{region.name}</h1>
-          <button className="floor-badge" onClick={() => onPanel('map')}><span className="sr-only">View journey map. </span><Map size={17} /><span>Floor {String(game.floor).padStart(2, '0')}<small>Room {game.roomIndex + 1} / {game.deck.length}</small></span></button>
+          <button className="floor-badge" onClick={() => onPanel('map')}><span className="sr-only">View journey map. </span><Map size={17} /><span>Floor {String(game.floor).padStart(2, '0')}<small>Room {game.roomIndex + 1} / {game.deck.length}{game.ordeal > 0 ? ` / Ordeal ${game.ordeal}` : ''}</small></span></button>
           <div className="action-rail" role="group" aria-label="Quick actions">
             <div className="potion-rail"><button className="rail-button potion-button" aria-label="Drink a healing tonic" aria-describedby="tonic-count" disabled={blocked || player.potions === 0 || player.health === player.maxHealth} onClick={() => onAction({ type: 'DRINK_POTION' })}><FlaskConical size={21} /></button><span id="tonic-count" className="rail-count"><span className="sr-only">Tonics remaining: </span>{player.potions}</span></div>
             <button className="rail-button" aria-label="Open your satchel" aria-haspopup="dialog" onClick={() => onPanel('inventory')}><Backpack size={21} /></button>
@@ -114,8 +124,14 @@ export function Timeline({ save, blocked, interactionOpen, lastDirection, reduce
           </div>
         </header>
         <section ref={status} className="player-stats" aria-label="Adventurer status">
-          <div className="health-stat"><div className="stat-top"><span><Heart size={13} /><span className="sr-only">Health</span></span><strong>{player.health}<span> / {player.maxHealth}</span></strong></div><progress aria-label="Health" max={player.maxHealth} value={player.health} className={player.health <= player.maxHealth * 0.25 ? 'critical' : ''} /></div>
-          <div className="mana-stat"><div className="stat-top"><span><WandSparkles size={13} /><span className="sr-only">Mana</span></span><strong>{player.mana}<span> / {player.maxMana}</span></strong></div><progress aria-label="Mana" max={player.maxMana} value={player.mana} /></div>
+          <div className={`vital health-vital ${critical ? 'critical' : ''}`}><Heart size={14} aria-hidden="true" /><span className="sr-only">Health</span><progress aria-label="Health" max={player.maxHealth} value={player.health} className={critical ? 'critical' : ''} /><strong>{player.health}<span>/{player.maxHealth}</span></strong></div>
+          <div className="vital mana-vital"><WandSparkles size={14} aria-hidden="true" /><span className="sr-only">Mana</span><progress aria-label="Mana" max={player.maxMana} value={player.mana} /><strong>{player.mana}<span>/{player.maxMana}</span></strong></div>
+          <div className="run-strip">
+            <span className="level-chip"><span className="sr-only">Level </span><span aria-hidden="true">Lv </span>{player.level}</span>
+            <progress className="xp-bar" aria-label="Experience" max={player.level === 10 ? 1 : experienceTarget(player.level)} value={player.level === 10 ? 1 : player.xp} />
+            <span className="gold-chip"><Coins size={12} aria-hidden="true" /><span className="sr-only">Gold </span>{player.gold}</span>
+            <span className="route-pips" role="img" aria-label={`Room ${game.roomIndex + 1} of ${game.deck.length} on this floor`}>{game.deck.map((id, index) => <i key={id} className={`${index < game.roomIndex || game.status === 'won' ? 'done' : index === game.roomIndex ? 'here' : ''} ${index === game.deck.length - 1 ? 'last' : ''}`} />)}</span>
+          </div>
         </section>
         <div ref={dock} className="encounter-dock">
           {game.status === 'active' && <div className="room-copy">
@@ -136,7 +152,8 @@ export function Timeline({ save, blocked, interactionOpen, lastDirection, reduce
               )
             })}</div>
             {fighting && <SpellBar game={game} disabled={blocked} onAction={onAction} />}
-          </div> : <section className={`run-summary ${game.status === 'won' ? 'victory' : ''}`} aria-label="Run summary">{game.status === 'won' ? <Crown size={27} /> : <Flame size={27} />}<div><h2>{game.status === 'won' ? 'You lived to tell the tale.' : 'Every ending is a beginning.'}</h2><p>{game.roomsCleared} rooms explored. {player.gold} gold found. {game.status === 'dead' ? 'A new path is waiting.' : 'The three guardians have fallen.'}</p></div><button className="gold-button" onClick={onRestart}>Try a new adventure<ArrowRight size={16} /></button></section>}
+          </div> : <section className={`run-summary ${game.status === 'won' ? 'victory' : ''}`} aria-label="Run summary">{game.status === 'won' ? <Crown size={27} /> : <Flame size={27} />}<div><h2>{game.status === 'won' ? 'You lived to tell the tale.' : 'Every ending is a beginning.'}</h2><p>{game.roomsCleared} rooms explored. {player.gold} gold found. {game.status === 'dead' ? 'A new path is waiting.' : 'The three guardians have fallen.'}</p></div>
+            <dl className="run-tally"><div><dt>Foes felled</dt><dd>{game.stats.slain}</dd></div><div><dt>Elites</dt><dd>{game.stats.elites}</dd></div><div><dt>Guardians</dt><dd>{game.stats.bosses}</dd></div><div><dt>Damage dealt</dt><dd>{game.stats.damageDealt}</dd></div><div className="tally-renown"><dt>Renown earned</dt><dd>+{runRenown(game)}</dd></div></dl><button className="gold-button" onClick={onRestart}>Try a new adventure<ArrowRight size={16} /></button></section>}
           {room.kind === 'shop' && game.status === 'active' && <button className="outline-button merchant-extra" disabled={blocked || player.gold < 12 || player.aether >= 1000} onClick={() => onAction({ type: 'BUY_AETHER' })}><WandSparkles size={15} />Buy an aether vial / 12 gold</button>}
           {game.feedback.id > 0 && <p className={`action-feedback feedback-${game.feedback.type}`} key={`feedback-${game.feedback.id}`} role="status">{game.feedback.text || (victorious ? 'The way is clear. Continue when you are ready.' : 'Your next move is yours.')}</p>}
         </div>

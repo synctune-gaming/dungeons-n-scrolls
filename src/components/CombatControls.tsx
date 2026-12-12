@@ -1,33 +1,44 @@
-import { Flame, Shield, Snowflake, Sparkles, Swords, WandSparkles, Zap } from 'lucide-react'
+import { Flame, Ghost, Hammer, Hourglass, Shield, Snowflake, Sparkles, Swords, WandSparkles, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { getBossPattern, INTENTS, SPELLS } from '../game/content'
-import { getRoom, spellUnavailable } from '../game/engine'
+import { AFFIXES, getBossPattern, INTENTS, SPELLS } from '../game/content'
+import { getElite, getRoom, previewEnemyDamage, spellUnavailable } from '../game/engine'
 import { SPELL_IDS } from '../game/types'
-import type { GameAction, GameState, SpellId } from '../game/types'
+import type { EnemyIntent, GameAction, GameState, SpellId } from '../game/types'
 
 export const SPELL_ICONS: Record<SpellId, LucideIcon> = {
   'ember-bolt': Flame, 'frost-bind': Snowflake, 'storm-lance': Zap,
   'arcane-ward': Shield, 'mending-light': Sparkles,
 }
+const INTENT_ICONS: Record<EnemyIntent, LucideIcon> = { lunge: Swords, heavy: Hammer, hex: Ghost, brace: Shield, recover: Hourglass }
 
 export function CombatStatus({ game }: { game: GameState }) {
   const combat = game.combat
   if (!combat) return null
   const room = getRoom(game)
   const intent = INTENTS[combat.intent]
+  const elite = getElite(game, room.id)
+  const boss = room.kind === 'boss'
+  const threat = previewEnemyDamage(game)
+  const IntentIcon = combat.frozenTurns ? Snowflake : INTENT_ICONS[combat.intent]
   return (
     <div className="combat-status">
       <div className="enemy-health-label">
-        <span>{combat.result === 'victory' ? 'Defeated' : room.kind === 'boss' ? getBossPattern(room.id).phases[combat.phase === 1 ? 0 : 1] : room.kind === 'combat' && room.enemy.tough ? 'Tough foe / Enemy health' : 'Enemy health'}</span>
+        <span>{combat.result === 'victory' ? 'Defeated' : boss ? getBossPattern(room.id).phases[combat.phase === 1 ? 0 : 1] : elite ? <><b className={`elite-badge affix-${elite.affix}`}>Elite</b>{AFFIXES[elite.affix].name}</> : room.kind === 'combat' && room.enemy.tough ? 'Tough foe / Enemy health' : 'Enemy health'}</span>
         <strong>{combat.health}<span> / {combat.maxHealth}</span></strong>
       </div>
-      <progress className="enemy-health" aria-label="Enemy health" max={combat.maxHealth} value={combat.health} />
+      <div className={`enemy-bar ${boss ? `boss-bar boss-phase-${combat.phase}` : ''}`}>
+        <progress className="enemy-health" aria-label="Enemy health" max={combat.maxHealth} value={combat.health} />
+        {boss && <span className="phase-tick" aria-hidden="true" />}
+      </div>
       {combat.result === 'fighting' && (
         <>
-          <div className={`enemy-intent intent-${combat.intent}`} role="group" aria-label="Enemy intention">
-            <span className="intent-icon">{combat.frozenTurns ? <Snowflake size={17} /> : <Swords size={17} />}</span>
+          <div className={`enemy-intent intent-${combat.frozenTurns ? 'frozen' : combat.intent}`} role="group" aria-label="Enemy intention">
+            <span className="intent-icon"><IntentIcon size={17} /></span>
             <div><strong>{combat.frozenTurns ? 'Held by frost' : intent.name}</strong><p>{combat.frozenTurns ? `${combat.frozenTurns} enemy action frozen. You have an opening.` : intent.hint}</p></div>
-            <span className="turn-counter">Turn {combat.turn + 1}</span>
+            <span className="intent-side">
+              {threat && <span className="intent-threat"><span className="sr-only">Incoming damage </span>{threat.min === threat.max ? threat.min : `${threat.min}-${threat.max}`}<small> dmg</small></span>}
+              <span className="turn-counter">Turn {combat.turn + 1}</span>
+            </span>
           </div>
           <div className="combat-conditions">
             {combat.burnTurns > 0 && <span className="condition-burning"><Flame size={11} />Burning / {combat.burnTurns}</span>}
