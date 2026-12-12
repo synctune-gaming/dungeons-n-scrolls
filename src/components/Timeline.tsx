@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUp, Backpack, Crown, DoorOpen, Eye, Flame, FlaskConical, Heart, Map, UserRound, WandSparkles } from 'lucide-react'
 import { getRegion, ROOMS } from '../game/content'
-import { getChoices, getRoom, getRoomPresentation } from '../game/engine'
+import { getChoices, getElite, getRoom, getRoomPresentation } from '../game/engine'
 import { INSCRIPTION_ROOM_IDS } from '../game/types'
 import type { Direction, GameAction, GameState, SavedGame } from '../game/types'
 import { useRoomGestures } from '../useRoomGestures'
@@ -48,6 +48,7 @@ export function Timeline({ save, blocked, interactionOpen, lastDirection, reduce
   const room = getRoom(game)
   const region = getRegion(game.floor)
   const presentation = getRoomPresentation(game)
+  const elite = getElite(game, room.id)
   const choices = getChoices(game)
   const gestures = useRoomGestures(onChoose, !blocked)
   const fighting = game.combat?.result === 'fighting'
@@ -84,7 +85,7 @@ export function Timeline({ save, blocked, interactionOpen, lastDirection, reduce
           <div className={`room-card ${gestures.drag.x || gestures.drag.y ? 'dragging' : ''}`} style={{ transform: `translate(${gestures.drag.x}px, ${gestures.drag.y}px)` }}>
             <div className={`room-content room-enter-${lastDirection}`} key={`${game.runNumber}-${game.floor}-${game.roomIndex}`}>
               <div className="scene-frame">
-                <PixelScene room={room} floor={game.floor} seed={game.seed + game.roomIndex} known={presentation.known} combat={game.combat} feedback={game.feedback} reducedMotion={reducedMotion} paused={interactionOpen || game.status !== 'active'} foregroundInsets={foregroundInsets} />
+                <PixelScene room={room} floor={game.floor} seed={game.seed + game.roomIndex} known={presentation.known} combat={game.combat} feedback={game.feedback} reducedMotion={reducedMotion} paused={interactionOpen || game.status !== 'active'} foregroundInsets={foregroundInsets} affix={elite?.affix ?? null} />
                 <div className="scene-shade" />
                 <div className="scene-interactions" style={foregroundInsets}>
                 {game.feedback.type === 'reveal' && <div className="discovery-flare" key={`reveal-${game.feedback.id}`} aria-hidden="true"><span>Discovered</span></div>}

@@ -710,3 +710,17 @@
   .gameplay-shell .workspace-content { display: block; height: 100%; max-width: none; padding: 0; }
   .gameplay-shell .notice { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 102px); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); margin: 0 auto; max-width: 600px; z-index: 30; background: #38271f; }
 }
+
+@layer components {
+  .bestiary-modal { width: min(760px, calc(100vw - 32px)); }
+  .bestiary-count { display: flex; align-items: center; gap: 7px; margin: 14px 0 0; color: var(--gold); font: 10px var(--utility); }
+  .bestiary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; padding: 0; list-style: none; }
+  .bestiary-card { overflow: hidden; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); }
+  .bestiary-card > div { padding: 10px 12px 12px; }
+  .bestiary-card h4 { margin: 0; font: 18px var(--display); }
+  .bestiary-card p { margin-top: 6px; color: var(--muted); font-size: 10px; line-height: 1.6; }
+  .bestiary-tags { display: flex; flex-wrap: wrap; gap: 4px 8px; font: 8px var(--utility); }
+  .bestiary-boss { border-color: var(--gold-dim); }
+  .bestiary-unknown h4 { font: 14px var(--utility); letter-spacing: 3px; color: var(--faint); }
+  .creature-portrait { display: block; width: 100%; height: auto; image-rendering: pixelated; background: linear-gradient(#22222a, #17181c); border-bottom: 1px solid var(--line); }
+}

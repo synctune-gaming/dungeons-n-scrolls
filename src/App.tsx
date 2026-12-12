@@ -17,6 +17,7 @@ import { HeroProfilePage, AdventurerProfilePage } from './components/Profiles'
 import { StoriesStrip, StoryViewer } from './components/Stories'
 import { ExplorePage, DestinationView } from './components/Explore'
 import { GiftChat } from './components/GiftChat'
+import { Bestiary } from './components/Bestiary'
 import { CLASSES, getDialogue, REGIONS, ROOMS, SPELLS } from './game/content'
 import { createRun, experienceTarget, gameReducer, getRoom, npcResponseUnavailable, spellUnavailable } from './game/engine'
 import { loadSave, writeSave } from './game/persistence'
@@ -29,7 +30,7 @@ import type { AdventurerId, SocialAction } from './social/types'
 import { ADVENTURERS } from './social/content'
 import { socialReducer } from './social/engine'
 
-type Panel = 'inventory' | 'journal' | 'map' | 'help' | 'settings' | 'restart' | 'spells' | 'tools' | null
+type Panel = 'inventory' | 'journal' | 'map' | 'help' | 'settings' | 'restart' | 'spells' | 'tools' | 'bestiary' | 'legacy' | null
 type MainScreen = 'timeline' | 'search' | 'profile'
 type Screen = { type: 'timeline' } | { type: 'search' } | { type: 'profile' }
   | { type: 'adventurer' | 'chat'; id: AdventurerId; origin: MainScreen }
@@ -267,6 +268,7 @@ export default function App() {
     { panel: 'spells', label: 'Grimoire', icon: WandSparkles },
     { panel: 'journal', label: 'Journal', icon: BookOpen },
     { panel: 'map', label: 'Map', icon: Map },
+    { panel: 'bestiary', label: 'Bestiary', icon: Skull },
   ]
   const warning = saveError ?? session.error ?? notice
   const npcId = NPC_ROOM_IDS.find((id) => id === room.id)
@@ -424,6 +426,10 @@ export default function App() {
         <div className="region-list">{REGIONS.map((entry) => <div className={`map-region ${entry.floor === game.floor ? 'active' : ''}`} key={entry.floor}><span>{entry.floor < game.floor || game.status === 'won' ? <Check size={18} /> : entry.floor === game.floor ? <Compass size={18} /> : <CircleHelp size={18} />}</span><div><h3>{entry.floor <= game.floor ? entry.name : 'Uncharted region'}</h3><p>{entry.floor <= game.floor ? entry.dungeon : '???'}</p></div><small>{entry.floor < game.floor || game.status === 'won' ? 'Cleared' : entry.floor === game.floor ? 'Exploring' : 'Undiscovered'}</small></div>)}</div>
         <h3 className="inventory-heading">Your current path<span>{game.roomIndex + 1} / {game.deck.length}</span></h3><Journey game={game} />
         <div className="map-records"><span>Best floor<strong>{save.records.bestFloor} / 3</strong></span><span>Completed adventures<strong>{save.records.wins}</strong></span><span>Run seed<strong>{game.seed.toString(16).toUpperCase()}</strong></span></div>
+      </Modal>}
+
+      {panel === 'bestiary' && <Modal restoreFocusTo={dialogTrigger.current} title="What waits below" eyebrow="Bestiary" onClose={() => setPanel(null)} className="bestiary-modal">
+        <Bestiary records={save.records} />
       </Modal>}
 
       {panel === 'help' && <Modal restoreFocusTo={dialogTrigger.current} title="One more scroll." eyebrow="How to play" onClose={() => setPanel(null)}>
