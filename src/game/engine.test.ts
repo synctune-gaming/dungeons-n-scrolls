@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createRun, gameReducer, getChoices, getRoom } from './engine'
 import { LEGACY_SAVE_KEY, loadSave, SAVE_KEY, writeSave } from './persistence'
-import { CLASS_IDS, savedGameSchema } from './types'
+import { createRecords, CLASS_IDS, savedGameSchema } from './types'
 import type { GameState, LegacySavedGame, Player, RoomId, SavedGame } from './types'
 import { createSocialState } from '../social/types'
 
@@ -10,6 +10,7 @@ function encounter(id: RoomId, player: Partial<Player> = {}): GameState {
   return {
     ...game,
     deck: [id, 'ashen-gate'],
+    elites: [],
     discovered: [id],
     player: { ...game.player, ...player },
   }
@@ -236,7 +237,7 @@ describe('saved adventures', () => {
     game: createRun(12345),
     social: createSocialState(),
     settings: { sound: false, hints: true },
-    records: { bestFloor: 1, wins: 0 },
+    records: createRecords(),
   }
 
   it('round-trips a complete run, preferences, and records', () => {
@@ -309,7 +310,7 @@ describe('saved adventures', () => {
     const old: LegacySavedGame = {
       version: 1,
       settings: { sound: true, hints: false },
-      records: { bestFloor: 2, wins: 2 },
+      records: { ...createRecords(), bestFloor: 2, wins: 2 },
       game: {
         seed: game.seed, rng: game.rng, runNumber: 4, floor: 1,
         deck: [...deck], roomIndex: deck.indexOf('crypt-skulk'),

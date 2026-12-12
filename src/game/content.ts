@@ -1,4 +1,4 @@
-import type { ClassId, DialogueResponse, Element, EnemyIntent, Player, RelicId, Room, RoomId, SpellId } from './types'
+import type { AffixId, ClassId, DialogueResponse, Element, EnemyIntent, PerkId, Player, RelicId, Room, RoomId, SpellId } from './types'
 import { REGION_ROOM_IDS } from './types'
 import type { ShopItem } from './engine'
 
@@ -50,7 +50,84 @@ export const RELICS: Record<RelicId, { name: string; description: string; effect
     description: 'A small coal that refuses to go out.',
     effect: '+2 strength. Stronger attacks and safer forced locks.',
   },
+  'moon-thimble': {
+    name: 'Moon thimble',
+    description: 'It holds exactly one drop of moonlight, and never spills it.',
+    effect: '+2 wisdom and +4 max mana. Stronger spells, wards, and mending.',
+  },
+  'thorn-band': {
+    name: 'Thorn band',
+    description: 'It only ever pricks the hand that is not yours.',
+    effect: 'Any foe that wounds you takes 3 damage in return.',
+  },
+  'leech-fang': {
+    name: 'Leech fang',
+    description: 'Still hungry. Thankfully, not for you.',
+    effect: 'Each strike that lands restores 2 health.',
+  },
+  'gilded-coin': {
+    name: 'Gilded coin',
+    description: 'Heads, you win. Tails, it lands on heads.',
+    effect: '+40% gold from defeated foes and opened chests.',
+  },
+  'duelist-ribbon': {
+    name: 'Duelist ribbon',
+    description: 'Tied to a wrist that always moved first.',
+    effect: 'Begin every fight with a counterattack ready: +4 on your first strike.',
+  },
+  'ward-knot': {
+    name: 'Ward knot',
+    description: 'Nobody remembers who tied it. Nobody has managed to untie it.',
+    effect: 'Begin every fight behind an 8-point arcane ward.',
+  },
+  'aether-wick': {
+    name: 'Aether wick',
+    description: 'It burns on nothing, and gives a little of it back.',
+    effect: 'Guarding recovers 5 mana instead of 3.',
+  },
 }
+
+export const AFFIXES: Record<AffixId, {
+  name: string
+  hint: string
+  health: number
+  attack: number
+  defense: number
+  gold: number
+  xp: number
+}> = {
+  frenzied: { name: 'Frenzied', hint: 'Hits harder. Guard and ward more often.', health: 1.15, attack: 1.3, defense: 0, gold: 1.5, xp: 1.5 },
+  ironhide: { name: 'Ironhide', hint: 'Thick armor. Let spells do the work.', health: 1.4, attack: 1.05, defense: 3, gold: 1.5, xp: 1.5 },
+  gilded: { name: 'Gilded', hint: 'A little tougher, and carrying a fortune.', health: 1.25, attack: 1.1, defense: 1, gold: 2.5, xp: 1.5 },
+}
+
+export const PERKS: Record<PerkId, { name: string; description: string; ranks: readonly [string, string, string]; costs: readonly [number, number, number] }> = {
+  vigor: {
+    name: 'Old scars', description: 'Every ending leaves you a little harder to finish.',
+    ranks: ['+6 max health', '+12 max health', '+18 max health'], costs: [20, 45, 80],
+  },
+  purse: {
+    name: 'Buried purse', description: 'A few coins hidden where the next you will find them.',
+    ranks: ['+12 starting gold', '+24 starting gold', '+36 starting gold'], costs: [15, 35, 60],
+  },
+  provisions: {
+    name: 'Packed satchel', description: 'You have learned what to carry in.',
+    ranks: ['+1 starting tonic', '+1 tonic, +1 aether vial', '+2 tonics, +1 aether vial'], costs: [20, 45, 80],
+  },
+  insight: {
+    name: 'Remembered words', description: 'The grimoire opens faster each time.',
+    ranks: ['+3 max mana', '+6 max mana', '+9 max mana'], costs: [15, 35, 60],
+  },
+}
+
+export const ORDEALS: readonly { name: string; description: string }[] = [
+  { name: 'The first road', description: 'The dungeon as it was meant to be met.' },
+  { name: 'Ordeal I', description: 'Foes have 10% more health and hit 8% harder. One more elite per floor. +25% renown.' },
+  { name: 'Ordeal II', description: 'Foes have 20% more health and hit 16% harder. One more elite per floor. +50% renown.' },
+  { name: 'Ordeal III', description: 'Foes have 30% more health and hit 24% harder. Two more elites per floor. +75% renown.' },
+  { name: 'Ordeal IV', description: 'Foes have 40% more health and hit 32% harder. Two more elites per floor. +100% renown.' },
+  { name: 'Ordeal V', description: 'Foes have 50% more health and hit 40% harder. Every ordinary foe is elite. +125% renown.' },
+]
 
 export const REGIONS: {
   floor: number
@@ -252,6 +329,36 @@ export const ROOMS: Record<RoomId, Room> = {
     id: 'star-camp', kind: 'shrine', name: 'A last shared lantern', zone: 'overworld',
     description: 'The stars arrive one by one. Beside the fire, there is still room for another traveler.',
   },
+  'gloom-bat': {
+    id: 'gloom-bat', kind: 'combat', name: 'Gloom bat', zone: 'dungeon',
+    description: 'Leather wings unfold from the vault. It never stops moving, and it never stops biting.',
+    enemy: { health: 22, attack: 12, defense: 9, gold: 11, xp: 7, weakness: 'arcane', pattern: ['lunge', 'lunge', 'recover'] },
+  },
+  'bog-hexer': {
+    id: 'bog-hexer', kind: 'combat', name: 'Bog hexer', zone: 'overworld',
+    description: 'A crooked figure stirs the fog with a bone staff. The words it mutters make your teeth ache.',
+    enemy: { health: 30, attack: 12, defense: 5, gold: 15, xp: 9, weakness: 'fire', pattern: ['hex', 'brace', 'hex', 'recover'] },
+  },
+  'cinder-ooze': {
+    id: 'cinder-ooze', kind: 'combat', name: 'Cinder ooze', zone: 'dungeon',
+    description: 'A puddle of slag opens one molten eye. Blades sink into it and come back warmer.',
+    enemy: { health: 50, attack: 15, defense: 14, gold: 21, xp: 11, weakness: 'frost', pattern: ['brace', 'lunge', 'heavy', 'recover'] },
+  },
+  'ash-acolyte': {
+    id: 'ash-acolyte', kind: 'combat', name: 'Ash acolyte', zone: 'dungeon',
+    description: 'It tends the forge that burned it hollow. A censer swings, and the smoke takes a shape.',
+    enemy: { health: 36, attack: 18, defense: 8, gold: 20, xp: 11, weakness: 'arcane', pattern: ['hex', 'lunge', 'hex', 'recover'] },
+  },
+  'lantern-moth': {
+    id: 'lantern-moth', kind: 'combat', name: 'Lantern moth', zone: 'overworld',
+    description: 'Pale wings the size of doors. It loves your light a little too much to let you keep it.',
+    enemy: { health: 34, attack: 19, defense: 12, gold: 22, xp: 10, weakness: 'fire', pattern: ['lunge', 'hex', 'lunge', 'recover'] },
+  },
+  'mirror-shade': {
+    id: 'mirror-shade', kind: 'combat', name: 'Mirror shade', zone: 'dungeon',
+    description: 'It wears your outline and holds your sword. It has been practicing your mistakes.',
+    enemy: { health: 54, attack: 25, defense: 14, gold: 32, xp: 14, weakness: 'frost', pattern: ['brace', 'heavy', 'lunge', 'hex'] },
+  },
 }
 
 export const SPELLS: Record<SpellId, {
@@ -297,6 +404,7 @@ export function getBossPattern(id: RoomId) {
 export function getEnemyPattern(room: Room, phase: 1 | 2): readonly EnemyIntent[] {
   if (room.kind === 'boss') return getBossPattern(room.id).patterns[phase === 1 ? 0 : 1]
   if (room.kind !== 'combat') throw new Error('This room has no enemy intentions.')
+  if (room.enemy.pattern) return room.enemy.pattern
   if (room.enemy.weakness === 'arcane') return ['brace', 'lunge', 'hex', 'recover']
   if (room.enemy.weakness === 'frost') return ['lunge', 'heavy', 'brace']
   return ['lunge', 'heavy', 'recover']

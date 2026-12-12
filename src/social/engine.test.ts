@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createRun, gameReducer } from '../game/engine'
 import { loadSave, writeSave } from '../game/persistence'
-import { savedGameSchema } from '../game/types'
+import { createRecords, savedGameSchema } from '../game/types'
 import type { SavedGame } from '../game/types'
 import { ADVENTURERS, orderedAdventurers } from './content'
 import { socialReducer } from './engine'
@@ -13,7 +13,7 @@ function makeSave(): SavedGame {
     version: 3, game: { ...game, player: { ...game.player, health: 50, mana: 10 } },
     social: createSocialState(),
     settings: { sound: false, hints: true },
-    records: { bestFloor: 1, wins: 0 },
+    records: createRecords(),
   }
 }
 

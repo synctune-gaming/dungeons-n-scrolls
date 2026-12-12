@@ -3,8 +3,8 @@ import type { Locator, Page } from '@playwright/test'
 import { createRun } from '../src/game/engine'
 import { ROOMS } from '../src/game/content'
 import { SAVE_KEY } from '../src/game/persistence'
-import { savedGameSchema } from '../src/game/types'
-import type { GameState, Player, RoomId, SavedGame } from '../src/game/types'
+import { createRecords, savedGameSchema } from '../src/game/types'
+import type { GameState, Player, Records, RoomId, SavedGame } from '../src/game/types'
 import { createSocialState } from '../src/social/types'
 
 const route: RoomId[] = [
@@ -26,21 +26,26 @@ test.beforeEach(({ page }) => {
 })
 test.afterEach(({ page }) => { expect(runtimeErrors.get(page)).toEqual([]) })
 
-export async function enter(page: Page, room: RoomId = 'ashen-gate', player: Partial<Player> = {}) {
+export function routeGame(room: RoomId = 'ashen-gate', player: Partial<Player> = {}): GameState {
   const game = createRun(12345)
   game.deck = [...route]
+  game.elites = []
   game.roomIndex = route.indexOf(room)
   if (game.roomIndex < 0) throw new Error(`The test route has no ${room}.`)
   game.roomsCleared = game.roomIndex
   game.discovered = route.slice(0, game.roomIndex + 1).filter((id) => ROOMS[id].kind !== 'combat' && ROOMS[id].kind !== 'boss')
   game.player = { ...game.player, ...player }
-  await loadGame(page, game)
+  return game
 }
 
-export async function loadGame(page: Page, game: GameState) {
+export async function enter(page: Page, room: RoomId = 'ashen-gate', player: Partial<Player> = {}) {
+  await loadGame(page, routeGame(room, player))
+}
+
+export async function loadGame(page: Page, game: GameState, records: Records = createRecords()) {
   const save: SavedGame = {
     version: 3, game, social: createSocialState(),
-    settings: { sound: false, hints: true }, records: { bestFloor: 1, wins: 0 },
+    settings: { sound: false, hints: true }, records,
   }
   await page.addInitScript(({ key, payload }) => {
     if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(payload))

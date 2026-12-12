@@ -1,8 +1,8 @@
-import { CLASSES, getBossPattern, getDialogue, getEnemyPattern, getRegion, INTENTS, RELICS, ROOMS, SHOP_ITEMS, SPELLS } from './content'
+import { AFFIXES, CLASSES, getBossPattern, getDialogue, getEnemyPattern, getRegion, INTENTS, RELICS, ROOMS, SHOP_ITEMS, SPELLS } from './content'
 import { GIFTS } from '../social/content'
 import type { AdventurerId, GiftId } from '../social/types'
-import { INSCRIPTION_ROOM_IDS, NPC_ROOM_IDS, RELIC_IDS } from './types'
-import type { Choice, ClassId, Combat, DialogueResponse, EffectType, GameAction, GameState, NpcRoomId, RelicId, RoomId, SpellId } from './types'
+import { AFFIX_IDS, BATTLE_ROOM_IDS, COMBATS_PER_FLOOR, createRecords, INSCRIPTION_ROOM_IDS, MAX_ORDEAL, NPC_ROOM_IDS, RELIC_IDS } from './types'
+import type { BattleRoomId, Choice, ClassId, Combat, DialogueResponse, EffectType, Elite, EnemyStats, GameAction, GameState, NpcRoomId, Player, Records, RelicId, Room, RoomId, SpellId } from './types'
 import { DESTINATIONS, SIDE_TRIP_INTERVAL } from './world'
 import type { DestinationId } from './world'
 
@@ -18,7 +18,18 @@ function roll(game: GameState, min: number, max: number): [GameState, number] {
   return [{ ...game, rng }, min + Math.floor(value * (max - min + 1))]
 }
 
-function buildDeck(floor: number, seed: number): [RoomId[], number] {
+const ORDEAL_ELITES = [0, 1, 1, 2, 2, 3]
+
+export function eliteCount(ordeal: number) {
+  return Math.min(COMBATS_PER_FLOOR, 1 + (ORDEAL_ELITES[ordeal] ?? 0))
+}
+
+function isBattleRoom(id: RoomId): id is BattleRoomId {
+  return BATTLE_ROOM_IDS.some((roomId) => roomId === id)
+}
+
+// Each floor keeps every safe room, but meets only some of its region's foes.
+function buildDeck(floor: number, seed: number, ordeal: number): [RoomId[], Elite[], number] {
   const region = getRegion(floor)
   const entrance = region.rooms[0]
   if (!entrance) throw new Error(`Floor ${floor} has no entrance.`)
@@ -34,25 +45,46 @@ function buildDeck(floor: number, seed: number): [RoomId[], number] {
     middle[index] = other
     middle[target] = current
   }
-  return [[entrance, ...middle, region.boss], rng]
+  let combats = 0
+  const route = middle.filter((id) => ROOMS[id].kind !== 'combat' || (combats += 1) <= COMBATS_PER_FLOOR)
+  const candidates = route.filter(isBattleRoom)
+  const elites: Elite[] = []
+  for (let count = eliteCount(ordeal); count > 0 && candidates.length > 0; count -= 1) {
+    const picked = random(rng)
+    const affixed = random(picked[0])
+    rng = affixed[0]
+    const [roomId] = candidates.splice(Math.floor(picked[1] * candidates.length), 1)
+    const affix = AFFIX_IDS[Math.floor(affixed[1] * AFFIX_IDS.length)]
+    if (!roomId || !affix) throw new Error('The elite encounter could not be chosen.')
+    elites.push({ roomId, affix })
+  }
+  return [[entrance, ...route, region.boss], elites, rng]
 }
 
-export function createRun(seed: number, classId: ClassId = 'wanderer', runNumber = 1): GameState {
+export function createRun(
+  seed: number, classId: ClassId = 'wanderer', runNumber = 1,
+  options: { ordeal?: number; perks?: Records['perks'] } = {},
+): GameState {
   const normalizedSeed = seed >>> 0
-  const [deck, rng] = buildDeck(1, normalizedSeed)
+  const ordeal = Math.max(0, Math.min(MAX_ORDEAL, Math.floor(options.ordeal ?? 0)))
+  const perks = options.perks ?? createRecords().perks
+  const [deck, elites, rng] = buildDeck(1, normalizedSeed, ordeal)
   const stats = CLASSES[classId].stats
-  const maxMana = 16 + stats.wisdom * 2
+  const maxHealth = stats.maxHealth + perks.vigor * 6
+  const maxMana = 16 + stats.wisdom * 2 + perks.insight * 3
   return {
     seed: normalizedSeed, rng, runNumber, floor: 1, roomIndex: 0, deck,
     status: 'active', roomsCleared: 0, studied: false, puzzle: null,
     discovered: ['ashen-gate'], searched: [], combat: null, dialogue: false, omen: null,
     history: [], lastSideTripAt: 0, visit: null, npcRewards: [], worldExplored: [],
-    giftReturns: [], giftClaims: [],
-    feedback: { id: 0, type: 'travel', actionType: 'travel', enemyDamage: 0, playerDamage: 0, healing: 0, text: 'Your story begins.' },
+    giftReturns: [], giftClaims: [], ordeal, elites,
+    stats: { slain: 0, elites: 0, bosses: 0, goldEarned: 0, damageDealt: 0, damageTaken: 0 },
+    feedback: { id: 0, type: 'travel', actionType: 'travel', enemyDamage: 0, playerDamage: 0, healing: 0, text: 'Your story begins.', gold: 0, xp: 0, levels: 0 },
     player: {
-      classId, ...stats, health: stats.maxHealth,
-      gold: 38, xp: 0, level: 1, potions: 2, relics: [],
-      mana: maxMana, maxMana, aether: 1,
+      classId, ...stats, maxHealth, health: maxHealth,
+      gold: 38 + perks.purse * 12, xp: 0, level: 1,
+      potions: 2 + [0, 1, 1, 2][perks.provisions]!, relics: [],
+      mana: maxMana, maxMana, aether: 1 + (perks.provisions >= 2 ? 1 : 0),
     },
     journal: [{
       id: 1, tone: 'info',
@@ -67,12 +99,37 @@ export function getRoom(game: GameState) {
   return ROOMS[id]
 }
 
+export function getElite(game: Pick<GameState, 'elites'>, id: RoomId) {
+  return game.elites.find((entry) => entry.roomId === id) ?? null
+}
+
+// Elite affixes and the run's ordeal are applied once, with ordinary rounding.
+export function getEnemy(game: Pick<GameState, 'elites' | 'ordeal'>, room: Room): EnemyStats & { affix: Elite['affix'] | null } {
+  if (room.kind !== 'combat' && room.kind !== 'boss') throw new Error(`${room.name} has no enemy.`)
+  const elite = getElite(game, room.id)
+  const affix = elite ? AFFIXES[elite.affix] : { health: 1, attack: 1, defense: 0, gold: 1, xp: 1 }
+  return {
+    ...room.enemy,
+    health: Math.round(room.enemy.health * affix.health * (1 + game.ordeal * 0.1)),
+    attack: Math.round(room.enemy.attack * affix.attack * (1 + game.ordeal * 0.08)),
+    defense: room.enemy.defense + affix.defense,
+    gold: Math.round(room.enemy.gold * affix.gold),
+    xp: Math.round(room.enemy.xp * affix.xp),
+    affix: elite?.affix ?? null,
+  }
+}
+
+export function foeName(game: Pick<GameState, 'elites'>, room: Room) {
+  const elite = getElite(game, room.id)
+  return elite ? `${AFFIXES[elite.affix].name} ${room.name.charAt(0).toLowerCase()}${room.name.slice(1)}` : room.name
+}
+
 export function getRoomPresentation(game: GameState) {
   const room = getRoom(game)
   const known = game.discovered.includes(room.id) || (room.kind !== 'combat' && room.kind !== 'boss')
   return {
     known,
-    name: known ? room.name : room.kind === 'boss' ? 'A breath behind the gate' : 'A shape in the dark',
+    name: known ? foeName(game, room) : room.kind === 'boss' ? 'A breath behind the gate' : 'A shape in the dark',
     description: known ? room.description : 'Two lights blink in the darkness. Raise your lantern, or trust the blade in your hand.',
   }
 }
@@ -115,6 +172,10 @@ function gainWisdom(game: GameState): GameState {
   }
 }
 
+export function totalExperience(player: Pick<Player, 'level' | 'xp'>) {
+  return 6 * player.level * (player.level - 1) + player.xp
+}
+
 function gainXp(game: GameState, amount: number): GameState {
   let next = { ...game, player: { ...game.player, xp: game.player.xp + amount } }
   while (next.player.level < 10 && next.player.xp >= experienceTarget(next.player.level)) {
@@ -147,7 +208,26 @@ function equipRelic(game: GameState, id: RelicId): GameState {
   }
   if (id === 'fleet-feather') player.dexterity = Math.min(100, player.dexterity + 2)
   if (id === 'ember-stone') player.strength = Math.min(100, player.strength + 2)
+  if (id === 'moon-thimble') return gainWisdom(gainWisdom({ ...game, player }))
   return { ...game, player }
+}
+
+function hasRelic(game: GameState, id: RelicId) {
+  return game.player.relics.includes(id)
+}
+
+function findRelic(game: GameState): [GameState, RelicId | null] {
+  const available = RELIC_IDS.filter((id) => !hasRelic(game, id))
+  if (available.length === 0) return [game, null]
+  const [rolled, index] = roll(game, 0, available.length - 1)
+  const relic = available[index]
+  if (!relic) throw new Error('The dungeon offered an unknown relic.')
+  return [equipRelic(rolled, relic), relic]
+}
+
+function earnGold(game: GameState, amount: number): [GameState, number] {
+  const gold = hasRelic(game, 'gilded-coin') ? Math.round(amount * 1.4) : amount
+  return [{ ...game, player: { ...game.player, gold: game.player.gold + gold } }, gold]
 }
 
 function advance(game: GameState): GameState {
@@ -164,11 +244,11 @@ function advance(game: GameState): GameState {
       return log({ ...next, status: 'won' }, 'The final gate opens. You made it out, with a story worth telling.', 'good')
     }
     const floor = game.floor + 1
-    const [deck, rng] = buildDeck(floor, game.rng)
+    const [deck, elites, rng] = buildDeck(floor, game.rng, game.ordeal)
     const entrance = deck[0]
     if (!entrance) throw new Error('The new region has no entrance.')
     return log(
-      restoreMana(heal({ ...next, floor, deck, rng, roomIndex: 0, discovered: [...next.discovered, entrance] }, 10), 8),
+      restoreMana(heal({ ...next, floor, deck, elites, rng, roomIndex: 0, discovered: [...next.discovered, entrance] }, 10), 8),
       `You reach ${getRegion(floor).name}. Fresh air restores up to 10 health and 8 mana.`,
       'good',
     )
@@ -196,18 +276,10 @@ function drinkPotion(game: GameState): GameState {
 }
 
 function openChest(game: GameState): GameState {
-  let [next, gold] = roll(game, 20, 35)
-  gold *= game.floor
-  next = { ...next, player: { ...next.player, gold: next.player.gold + gold }, puzzle: null }
-  const available = RELIC_IDS.filter((id) => !next.player.relics.includes(id))
-  let treasure = `${gold} gold`
-  if (available.length > 0) {
-    const [rolled, index] = roll(next, 0, available.length - 1)
-    const relic = available[index]
-    if (!relic) throw new Error('The chest contains an unknown relic.')
-    next = equipRelic(rolled, relic)
-    treasure += ` and ${RELICS[relic].name.toLowerCase()}`
-  }
+  const [rolled, base] = roll(game, 20, 35)
+  const [paid, gold] = earnGold({ ...rolled, puzzle: null }, base * game.floor)
+  const [next, relic] = findRelic(paid)
+  const treasure = `${gold} gold${relic ? ` and ${RELICS[relic].name.toLowerCase()}` : ''}`
   return advance(gainXp(log(next, `Chest opened. You found ${treasure}.`, 'good'), 6))
 }
 
@@ -216,29 +288,34 @@ function startBattle(game: GameState): GameState {
   if (room.kind !== 'combat' && room.kind !== 'boss') throw new Error('This room has no enemy to fight.')
   const intent = getEnemyPattern(room, 1)[0]
   if (!intent) throw new Error('The enemy has no opening intention.')
+  const enemy = getEnemy(game, room)
   const combat: Combat = {
-    roomId: room.id, health: room.enemy.health, maxHealth: room.enemy.health,
+    roomId: room.id, health: enemy.health, maxHealth: enemy.health,
     turn: 0, phase: 1, intent, intentIndex: 0, result: 'fighting',
-    burnTurns: 0, frozenTurns: 0, ward: 0, opening: 0,
+    burnTurns: 0, frozenTurns: 0,
+    ward: hasRelic(game, 'ward-knot') ? 8 : 0, opening: hasRelic(game, 'duelist-ribbon') ? 4 : 0,
   }
   return log({
     ...game, combat,
     discovered: game.discovered.includes(room.id) ? game.discovered : [...game.discovered, room.id],
-  }, `${room.name} steps into the light. ${INTENTS[intent].description}`)
+  }, `${foeName(game, room)} steps into the light. ${INTENTS[intent].description}${enemy.affix ? ` ${AFFIXES[enemy.affix].hint}` : ''}`)
 }
 
 function defeatEnemy(game: GameState): GameState {
   const room = getRoom(game)
   if (!game.combat || room.kind !== 'combat' && room.kind !== 'boss') throw new Error('There is no enemy to defeat.')
   if (game.combat.result === 'victory') return game
-  const [rewarded, bonus] = roll(game, 0, 6)
-  const gold = room.enemy.gold + bonus
-  const next: GameState = {
-    ...rewarded,
-    player: { ...rewarded.player, gold: rewarded.player.gold + gold },
-    combat: { ...game.combat, health: 0, result: 'victory', burnTurns: 0, frozenTurns: 0 },
+  const enemy = getEnemy(game, room)
+  const [rolled, bonus] = roll(game, 0, 6)
+  const [paid, gold] = earnGold(rolled, enemy.gold + bonus)
+  let next: GameState = { ...paid, combat: { ...game.combat, health: 0, result: 'victory', burnTurns: 0, frozenTurns: 0 } }
+  let spoils = ''
+  if (enemy.affix) {
+    const [found, relic] = findRelic(next)
+    next = relic ? found : { ...found, player: { ...found.player, potions: Math.min(1000, found.player.potions + 1) } }
+    spoils = ` It leaves behind ${relic ? `the ${RELICS[relic].name.toLowerCase()}` : 'a healing tonic'}.`
   }
-  return gainXp(log(next, `${room.name} defeated. +${gold} gold, +${room.enemy.xp} XP. The path is yours.`, 'good'), room.enemy.xp)
+  return gainXp(log(next, `${foeName(game, room)} defeated. +${gold} gold, +${enemy.xp} XP.${spoils} The path is yours.`, 'good'), enemy.xp)
 }
 
 function damageEnemy(game: GameState, damage: number): GameState {
@@ -255,6 +332,38 @@ function damageEnemy(game: GameState, damage: number): GameState {
   }
   next = { ...next, combat: { ...combat, health, phase } }
   return health === 0 ? defeatEnemy(next) : next
+}
+
+function enemyDamage(game: GameState, combat: Combat, enemy: EnemyStats, variation: number) {
+  const armor = hasRelic(game, 'iron-charm') ? 2 : 0
+  const damage = Math.max(3, Math.ceil(enemy.attack * 0.4) + game.floor + variation + Math.floor(combat.turn / 6)
+    + (combat.phase === 2 ? 2 : 0) - Math.floor(game.player.strength * 0.15) - armor)
+  return combat.intent === 'heavy' ? Math.ceil(damage * 1.6) : combat.intent === 'hex' ? damage + 2 : damage
+}
+
+function strikeDamage(game: GameState, combat: Combat, enemy: EnemyStats, variation: number) {
+  const damage = Math.max(4, game.player.strength + 3 + variation - Math.floor(enemy.defense / 3))
+    + combat.opening + (game.studied ? 2 + Math.floor(game.player.wisdom / 4) : 0)
+  return combat.intent === 'brace' ? Math.max(2, Math.floor(damage / 2)) : damage
+}
+
+function activeFight(game: GameState) {
+  const combat = game.combat
+  const room = getRoom(game)
+  if (!combat || combat.result !== 'fighting' || (room.kind !== 'combat' && room.kind !== 'boss')) return null
+  return { combat, enemy: getEnemy(game, room) }
+}
+
+// The unguarded damage the telegraphed action will deal, before wards.
+export function previewEnemyDamage(game: GameState): { min: number; max: number } | null {
+  const fight = activeFight(game)
+  if (!fight || fight.combat.frozenTurns > 0 || fight.combat.intent === 'brace' || fight.combat.intent === 'recover') return null
+  return { min: enemyDamage(game, fight.combat, fight.enemy, 1), max: enemyDamage(game, fight.combat, fight.enemy, 3) }
+}
+
+export function previewStrike(game: GameState): { min: number; max: number } | null {
+  const fight = activeFight(game)
+  return fight && { min: strikeDamage(game, fight.combat, fight.enemy, 0), max: strikeDamage(game, fight.combat, fight.enemy, 3) }
 }
 
 function finishTurn(game: GameState, previousPhase: 1 | 2, defense: 'guard' | 'dodge' | 'none' = 'none', newBurn = false): GameState {
@@ -281,12 +390,7 @@ function finishTurn(game: GameState, previousPhase: 1 | 2, defense: 'guard' | 'd
   } else {
     const [rolled, variation] = roll(next, 1, 3)
     next = rolled
-    const armor = next.player.relics.includes('iron-charm') ? 2 : 0
-    const pressure = Math.floor(combat.turn / 6)
-    let damage = Math.max(3, Math.ceil(room.enemy.attack * 0.4) + next.floor + variation + pressure
-      + (combat.phase === 2 ? 2 : 0) - Math.floor(next.player.strength * 0.15) - armor)
-    if (combat.intent === 'heavy') damage = Math.ceil(damage * 1.6)
-    if (combat.intent === 'hex') damage += 2
+    let damage = enemyDamage(next, combat, getEnemy(next, room), variation)
     if (defense === 'guard') {
       damage = Math.max(1, Math.ceil(damage * (combat.intent === 'hex' ? 0.55 : 0.3)))
       if (combat.intent !== 'hex') {
@@ -313,7 +417,12 @@ function finishTurn(game: GameState, previousPhase: 1 | 2, defense: 'guard' | 'd
     damage -= absorbed
     next = hurt(next, damage)
     if (next.status === 'dead') return next
-    if (damage > 0) next = log(next, `${room.name}: ${INTENTS[combat.intent].name.toLowerCase()}. -${damage} health.`, 'danger')
+    if (damage > 0) {
+      next = log(next, `${foeName(next, room)}: ${INTENTS[combat.intent].name.toLowerCase()}. -${damage} health.`, 'danger')
+      if (hasRelic(next, 'thorn-band') && next.combat?.result === 'fighting') {
+        next = log(damageEnemy(next, 3), 'Your thorn band bites back for 3.', 'good')
+      }
+    }
   }
   const current = next.combat
   if (!current || current.result !== 'fighting') return next
@@ -329,12 +438,12 @@ function attack(game: GameState): GameState {
   const room = getRoom(game)
   if (!combat || room.kind !== 'combat' && room.kind !== 'boss') throw new Error('There is no enemy to strike.')
   const [rolled, variation] = roll(game, 0, 3)
-  let damage = Math.max(4, game.player.strength + 3 + variation - Math.floor(room.enemy.defense / 3))
-  damage += combat.opening + (game.studied ? 2 + Math.floor(game.player.wisdom / 4) : 0)
-  if (combat.intent === 'brace') damage = Math.max(2, Math.floor(damage / 2))
-  const struck = damageEnemy({ ...rolled, combat: { ...combat, opening: 0 } }, damage)
+  const damage = strikeDamage(game, combat, getEnemy(game, room), variation)
+  let struck = damageEnemy({ ...rolled, combat: { ...combat, opening: 0 } }, damage)
   const dealt = combat.health - (struck.combat?.health ?? 0)
-  return finishTurn(log(struck, `Your blade deals ${dealt} damage.`, 'good'), combat.phase)
+  const fed = hasRelic(struck, 'leech-fang') && struck.player.health < struck.player.maxHealth
+  if (fed) struck = heal(struck, 2)
+  return finishTurn(log(struck, `Your blade deals ${dealt} damage.${fed ? ' The leech fang drinks.' : ''}`, 'good'), combat.phase)
 }
 
 export function spellUnavailable(game: GameState, spell: SpellId): string | null {
@@ -364,7 +473,7 @@ function castSpell(game: GameState, spell: SpellId): GameState {
   }
   const room = getRoom(next)
   if (room.kind !== 'combat' && room.kind !== 'boss') throw new Error('An offensive spell has no enemy.')
-  const bonus = room.enemy.weakness === definition.element ? 5 : 0
+  const bonus = getEnemy(next, room).weakness === definition.element ? 5 : 0
   const damage = (spell === 'ember-bolt' ? 12 : spell === 'storm-lance' ? 15 : 7) + next.player.wisdom + bonus
   next = {
     ...next,
@@ -386,7 +495,7 @@ function flee(game: GameState): GameState {
   const [next, damage] = roll(game, 3, 6)
   const escaped = hurt(next, damage)
   if (escaped.status === 'dead') return escaped
-  const name = game.discovered.includes(room.id) ? room.name.toLowerCase() : 'the unseen presence'
+  const name = game.discovered.includes(room.id) ? foeName(game, room).toLowerCase() : 'the unseen presence'
   return advance(log(escaped, `You escape ${name}. -${damage} health.`, 'danger'))
 }
 
@@ -399,7 +508,7 @@ function revealFoe(game: GameState): GameState {
     ...game,
     discovered: [...game.discovered, room.id],
     player: { ...game.player, mana: game.player.mana - 2 },
-  }, `The lantern reveals ${room.name}. Its weakness is ${room.enemy.weakness}.`, 'good')
+  }, `The lantern reveals ${foeName(game, room)}. Its weakness is ${room.enemy.weakness}.`, 'good')
 }
 
 function studyEnemy(game: GameState): GameState {
@@ -416,18 +525,23 @@ function studyEnemy(game: GameState): GameState {
   return game.combat ? finishTurn(next, game.combat.phase) : next
 }
 
+function guardMana(game: GameState) {
+  return hasRelic(game, 'aether-wick') ? 5 : 3
+}
+
 export function getChoices(game: GameState): Choice[] {
   if (game.status !== 'active') return []
   const room = getRoom(game)
   const known = game.discovered.includes(room.id)
   const { strength, dexterity, wisdom, gold, health, maxHealth, potions, relics } = game.player
+  const strike = previewStrike(game)
   if (game.combat?.result === 'victory') {
     return [{ direction: 'up', label: 'Continue', hint: 'Loot collected. A new path awaits.' }]
   }
   if (game.combat) {
     return [
-      { direction: 'left', label: 'Guard', hint: 'Defend / +3 MP' },
-      { direction: 'up', label: 'Strike', hint: `STR ${strength}${game.combat.opening ? ' / Counter ready' : ''}` },
+      { direction: 'left', label: 'Guard', hint: `Defend / +${guardMana(game)} MP` },
+      { direction: 'up', label: 'Strike', hint: `${strike ? `${strike.min}-${strike.max} dmg` : `STR ${strength}`}${game.combat.opening ? ' / Counter' : ''}` },
       { direction: 'right', label: 'Dodge', hint: `DEX ${dexterity}` },
     ]
   }
@@ -653,7 +767,7 @@ function resolveAction(game: GameState, action: GameAction): GameState {
     }
     if (action.direction === 'up') return attack(game)
     if (action.direction === 'left') {
-      return finishTurn(log(restoreMana(game, 3), 'You raise your guard and gather a little magic.'), game.combat.phase, 'guard')
+      return finishTurn(log(restoreMana(game, guardMana(game)), 'You raise your guard and gather a little magic.'), game.combat.phase, 'guard')
     }
     return finishTurn(game, game.combat.phase, 'dodge')
   }
@@ -662,11 +776,9 @@ function resolveAction(game: GameState, action: GameAction): GameState {
   switch (room.kind) {
     case 'passage': {
       if (direction === 'right') {
-        const [next, gold] = roll(game, 5, 12)
-        return advance(gainXp(log(
-          { ...next, player: { ...next.player, gold: next.player.gold + gold } },
-          `A loose stone hides ${gold} gold. The path leads onward.`, 'good',
-        ), 2))
+        const [rolled, found] = roll(game, 5, 12)
+        const [next, gold] = earnGold(rolled, found)
+        return advance(gainXp(log(next, `A loose stone hides ${gold} gold. The path leads onward.`, 'good'), 2))
       }
       return advance(gainXp(log(
         game,
@@ -677,11 +789,12 @@ function resolveAction(game: GameState, action: GameAction): GameState {
       if (direction === 'up') return startBattle(game)
       if (direction === 'right') return game.discovered.includes(room.id) ? flee(game) : revealFoe(game)
       const [next, chance] = roll(game, 1, 6)
-      const name = game.discovered.includes(room.id) ? room.name.toLowerCase() : 'the unseen presence'
-      if (game.player.dexterity + chance >= room.enemy.defense + 4) {
+      const name = game.discovered.includes(room.id) ? foeName(game, room).toLowerCase() : 'the unseen presence'
+      const enemy = getEnemy(game, room)
+      if (game.player.dexterity + chance >= enemy.defense + 4) {
         return advance(gainXp(log(next, `You slip past ${name} without a sound.`, 'good'), 3))
       }
-      const damage = Math.ceil(room.enemy.attack / 2)
+      const damage = Math.ceil(enemy.attack / 2)
       const spotted = hurt(startBattle(next), damage)
       return spotted.status === 'dead' ? spotted : log(spotted, `Your footsteps betray you. -${damage} health. You must fight or flee.`, 'danger')
     }
@@ -767,16 +880,31 @@ export function gameReducer(game: GameState, action: GameAction): GameState {
   const lastId = game.journal.at(-1)?.id ?? 0
   const text = next.journal.filter((entry) => entry.id > lastId).map((entry) => entry.text).join(' ').slice(0, 500)
   const actionType = actionEffect(game, next, action)
+  const enemyDamage = game.combat && next.combat ? Math.max(0, game.combat.health - next.combat.health) : 0
+  const playerDamage = Math.max(0, game.player.health - next.player.health)
+  const gold = next.player.gold - game.player.gold
+  const won = next.combat?.result === 'victory' && game.combat?.result !== 'victory'
   return {
     ...next,
+    stats: {
+      slain: next.stats.slain + Number(won),
+      elites: next.stats.elites + Number(won && getElite(next, getRoom(next).id) !== null),
+      bosses: next.stats.bosses + Number(won && getRoom(next).kind === 'boss'),
+      goldEarned: next.stats.goldEarned + Math.max(0, gold),
+      damageDealt: next.stats.damageDealt + enemyDamage,
+      damageTaken: next.stats.damageTaken + playerDamage,
+    },
     feedback: {
       id: game.feedback.id + 1,
       type: effectFor(game, next, actionType),
       actionType,
-      enemyDamage: game.combat && next.combat ? Math.max(0, game.combat.health - next.combat.health) : 0,
-      playerDamage: Math.max(0, game.player.health - next.player.health),
+      enemyDamage,
+      playerDamage,
       healing: Math.max(0, next.player.health - game.player.health),
       text,
+      gold,
+      xp: totalExperience(next.player) - totalExperience(game.player),
+      levels: next.player.level - game.player.level,
     },
   }
 }

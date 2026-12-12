@@ -1,6 +1,6 @@
 # How to play
 
-Your goal is to survive three regions and defeat their guardians. New floors have twelve unique rooms: an overworld entrance, ten shuffled encounters, and a boss. New adventures span 36 rooms, plus any side trips. Travel alternates between roads, woodland meetings, and dungeon rooms.
+Your goal is to survive three regions and defeat their guardians. New floors have twelve unique rooms: an overworld entrance, ten shuffled encounters, and a boss. Each region has six safe rooms and a pool of six foes; a floor draws four of the six, so routes differ between adventures. New adventures span 36 rooms, plus any side trips. Travel alternates between roads, woodland meetings, and dungeon rooms.
 
 ## Make a choice
 
@@ -13,7 +13,9 @@ Your goal is to survive three regions and defeat their guardians. New floors hav
 | P, the tonic icon, or Drink in the satchel | Use a healing tonic |
 | A, Refill, or Drink in the satchel | Use an aether vial |
 
-The live encounter fills the available viewport, including on small phones and after rotation. Only health, mana, the floor/room counter, and quick supply tools sit above the scene. Room copy and choices overlay the bottom; combat adds enemy health, its next intention, and spells only while needed. Branding, stories, gold/XP, and read-only history do not push the dungeon down a page.
+The live encounter fills the available viewport, including on small phones and after rotation. A compact status strip sits above the scene: health and mana bars with their numbers, your level with an experience bar, gold, and one pip per room on the floor. The floor/room counter and quick supply tools sit beside it. Room copy and choices overlay the bottom; combat adds a thick enemy health bar, an intention card, and spells only while needed. Branding, stories, and read-only history do not push the dungeon down a page.
+
+At a quarter health or less the health bar turns red and the edge of the screen pulses. Gold, experience, and level-ups rise as short notes over the scene, and a victory names exactly what you collected.
 
 The buttons for the current room pair a direction arrow with the action and its outcome or cost, without spelling out swipe instructions. They stay above the bottom navigation, clear of phone safe areas, with at least 44px touch targets. Gesture hints toggle the arrows; action labels and outcomes always remain visible. Glowing scene markers open chests, start conversations, reveal enemies, or inspect inscriptions. A downward swipe does not backtrack. One continuous mouse-wheel burst on the encounter makes one choice, even during an animation, so trackpad inertia cannot consume your run. Scrolling over a button does not make a dungeon choice.
 
@@ -39,7 +41,7 @@ Leveling requires `12 x current level` experience. Each new level grants 1 stren
 
 ## Read the fight
 
-Every combat action spends a turn. The enemy displays its next intention: a quick lunge, a crushing blow, a curse, a raised guard, or a recovery opening.
+Every combat action spends a turn. The enemy displays its next intention: a quick lunge, a crushing blow, a curse, a raised guard, or a recovery opening. Each intention has its own icon and colour, and an attack shows the damage range it will deal to you as you stand, including your armor and ward. Strike shows your own damage range. The creature telegraphs too: a raised weapon, a braced stance, a gathering sigil, or a tired slump. A guardian's health bar carries a tick at the half-health phase change.
 
 Not every ordinary monster is equally tough. A light foe may fall to a strong spell; grave brutes, slag sentries, and oath knights have more health and armor and need several tactical actions. Approaching reveals a foe and starts combat without dealing a free killing blow.
 
@@ -50,6 +52,18 @@ Study enemy costs 3 mana and improves subsequent strikes. During a fight it also
 Guardians cannot be escaped. At half health they enter a second phase with a different attack pattern and appearance. Damage cannot skip the phase change, even with an overpowered strike or spell. The transition grants a breath to read the new intention before it attacks again.
 
 Defeating a foe awards gold and experience exactly once, then keeps the scene and its spoils visible. Choose Continue to advance. The final guardian must be defeated and the last passage taken to complete the adventure.
+
+## Elite foes
+
+Every floor marks at least one ordinary foe as an elite. Its name, a badge, a crown, and a coloured outline show the mark once it is identified:
+
+| Mark | What changes | Reward |
+| --- | --- | --- |
+| Frenzied | 15% more health, 30% harder hits | 50% more gold and experience |
+| Ironhide | 40% more health, 3 more armor | 50% more gold and experience |
+| Gilded | 25% more health, slightly harder hits and armor | 150% more gold, 50% more experience |
+
+A defeated elite also drops a relic you do not own, or a tonic when none is left. Guardians are never elite.
 
 ## Your grimoire
 
@@ -69,7 +83,20 @@ An aether vial restores up to 14 mana. It cannot be wasted at full mana. Wells r
 
 Dexterity 8 or higher opens a chest directly. Otherwise, match the three visible runes from left to right. Each wrong rune costs 4 health and resets your sequence; the third mistake jams the lock and leaves the chest behind. Closing the puzzle lets you try another approach. Strength 9 or higher can force a lock safely; lower strength costs 6 health.
 
-Chests award seeded gold and an unowned relic when one is available. Relics apply automatically: the iron charm grants armor and maximum health, the fleet feather grants dexterity, and the ember stone grants strength.
+Chests award seeded gold and an unowned relic when one is available. Relics apply automatically and last for the run:
+
+| Relic | Effect |
+| --- | --- |
+| Iron charm | Armor and maximum health |
+| Fleet feather | Dexterity |
+| Ember stone | Strength |
+| Moon thimble | Wisdom and maximum mana |
+| Thorn band | A foe that wounds you takes 3 damage |
+| Leech fang | Each strike that lands restores 2 health |
+| Gilded coin | 40% more gold from foes and chests |
+| Duelist ribbon | Every fight starts with a counterattack ready |
+| Ward knot | Every fight starts behind an 8-point ward |
+| Aether wick | Guarding recovers 5 mana instead of 3 |
 
 Shops sell tonics for 15 gold, aether vials for 12, and an iron charm for 30. Buying does not leave the shop; choose Keep moving when finished. A tonic restores up to 24 health and cannot be wasted at full health.
 
@@ -121,9 +148,32 @@ Messages, sent gifts, recipient boosts, and claimed receipts persist locally. Un
 
 ## Start again
 
-At zero health, the run ends. Defeating the Pale Warden and taking the last passage completes the adventure. New adventure lets you choose a class and a fresh seed; it resets health, inventory, gold, levels, gift boosts, and side-trip state. Your best floor, completed-adventure count, personalization, following, and conversations remain.
+At zero health, the run ends. Defeating the Pale Warden and taking the last passage completes the adventure. The run summary tallies foes, elites, guardians, damage, and the renown earned. New adventure lets you choose a class, a road, and a route; it resets health, inventory, gold, levels, gift boosts, and side-trip state. Your renown, legacy, bestiary, records, personalization, following, and conversations remain.
 
-Profile, inventory, grimoire, map, journal, sound, and gesture hints are available from the navigation or mobile controls. Dialogs support Escape and return focus to their opener. Animated torches, creature movement, sword strikes, and spell effects follow your device's reduced-motion preference. Motion pauses behind dialogs and in hidden tabs.
+### Routes and seeds
+
+A fresh route uses a new random seed. Today's route uses one seed per UTC day, the same for everyone. A shared seed takes 1 to 8 hexadecimal characters; the current seed is shown on the Map. The same seed, class, road, and legacy give the same floors, elites, and rewards.
+
+### Renown and legacy
+
+Every adventure that ends pays renown once, whether by victory, defeat, or starting over: 1 per room cleared, 1 per foe, 2 more per elite, 6 per guardian, and 15 for finishing. Each ordeal level adds 25%. Spend renown in **More > Legacy** on memories that apply from your next adventure:
+
+| Memory | Ranks | Cost per rank |
+| --- | --- | --- |
+| Old scars | +6, +12, +18 maximum health | 20, 45, 80 |
+| Buried purse | +12, +24, +36 starting gold | 15, 35, 60 |
+| Packed satchel | +1 tonic; +1 tonic and +1 aether vial; +2 tonics and +1 aether vial | 20, 45, 80 |
+| Remembered words | +3, +6, +9 maximum mana | 15, 35, 60 |
+
+### Ordeals
+
+Completing an adventure opens the next ordeal, up to Ordeal V. Each level gives foes 10% more health and 8% harder hits, adds elites to every floor, and raises renown by 25%. Choose any road you have opened when starting again; the floor counter shows the ordeal in play.
+
+### Bestiary
+
+**More > Bestiary** sketches every foe you have identified, across all adventures, with its weakness and how often you have beaten it. Defeat a foe once to record its attack pattern. Unmet foes stay as silhouettes and unmet guardians stay blank.
+
+Profile, inventory, grimoire, map, journal, bestiary, legacy, sound, and gesture hints are available from the navigation or mobile controls. Dialogs support Escape and return focus to their opener. Animated torches, creature movement, sword strikes, and spell effects follow your device's reduced-motion preference. Motion pauses behind dialogs and in hidden tabs.
 
 The compact scene-top tools are tonics, satchel, and grimoire. Tap the floor/room counter to open Map, or open **More** for all adventure tools. Use **More > Settings** for sound and gesture hints. Extra tools pause encounter input; closing a tool opened through More returns focus to More.
 

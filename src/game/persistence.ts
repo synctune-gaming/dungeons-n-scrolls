@@ -12,8 +12,8 @@ export function migrateSave(legacy: LegacySavedGame | VersionTwoSavedGame): Save
   const fresh = createRun(old.seed, old.player.classId, old.runNumber)
   const maxMana = 16 + old.player.wisdom * 2 + (old.player.level - 1) * 2
   const game: GameState = legacy.version === 1
-    ? { ...fresh, ...legacy.game, player: { ...legacy.game.player, mana: maxMana, maxMana, aether: 1 }, discovered: old.deck.slice(0, old.roomIndex + 1) }
-    : { ...fresh, ...legacy.game }
+    ? { ...fresh, ...legacy.game, elites: [], player: { ...legacy.game.player, mana: maxMana, maxMana, aether: 1 }, discovered: old.deck.slice(0, old.roomIndex + 1) }
+    : { ...fresh, ...legacy.game, elites: [] }
   const passed = old.deck.slice(0, old.status === 'won' ? old.deck.length : old.roomIndex)
   const start = Math.max(0, old.roomsCleared - passed.length)
   game.history = passed.map((roomId, index) => ({
