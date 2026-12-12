@@ -116,7 +116,7 @@ export function Timeline({ save, blocked, interactionOpen, lastDirection, reduce
         </div>
         <header className="adventure-header">
           <h1 id="screen-heading" tabIndex={-1} className="sr-only">{region.name}</h1>
-          <button className="floor-badge" onClick={() => onPanel('map')}><span className="sr-only">View journey map. </span><Map size={17} /><span>Floor {String(game.floor).padStart(2, '0')}<small>Room {game.roomIndex + 1} / {game.deck.length}{game.ordeal > 0 ? ` / Ordeal ${game.ordeal}` : ''}</small></span></button>
+          <button className="floor-badge" onClick={() => onPanel('map')}><span className="sr-only">View journey map. </span><Map size={17} /><span>Floor {String(game.floor).padStart(2, '0')}<small>Room {game.roomIndex + 1} / {game.deck.length}{game.ordeal > 0 && <span className="badge-ordeal"> / Ordeal {game.ordeal}</span>}</small></span></button>
           <div className="action-rail" role="group" aria-label="Quick actions">
             <div className="potion-rail"><button className="rail-button potion-button" aria-label="Drink a healing tonic" aria-describedby="tonic-count" disabled={blocked || player.potions === 0 || player.health === player.maxHealth} onClick={() => onAction({ type: 'DRINK_POTION' })}><FlaskConical size={21} /></button><span id="tonic-count" className="rail-count"><span className="sr-only">Tonics remaining: </span>{player.potions}</span></div>
             <button className="rail-button" aria-label="Open your satchel" aria-haspopup="dialog" onClick={() => onPanel('inventory')}><Backpack size={21} /></button>
@@ -130,7 +130,7 @@ export function Timeline({ save, blocked, interactionOpen, lastDirection, reduce
             <span className="level-chip"><span className="sr-only">Level </span><span aria-hidden="true">Lv </span>{player.level}</span>
             <progress className="xp-bar" aria-label="Experience" max={player.level === 10 ? 1 : experienceTarget(player.level)} value={player.level === 10 ? 1 : player.xp} />
             <span className="gold-chip"><Coins size={12} aria-hidden="true" /><span className="sr-only">Gold </span>{player.gold}</span>
-            <span className="route-pips" role="img" aria-label={`Room ${game.roomIndex + 1} of ${game.deck.length} on this floor`}>{game.deck.map((id, index) => <i key={id} className={`${index < game.roomIndex || game.status === 'won' ? 'done' : index === game.roomIndex ? 'here' : ''} ${index === game.deck.length - 1 ? 'last' : ''}`} />)}</span>
+            <span className="route-pips" aria-hidden="true">{game.deck.map((id, index) => <i key={id} className={`${index < game.roomIndex || game.status === 'won' ? 'done' : index === game.roomIndex ? 'here' : ''} ${index === game.deck.length - 1 ? 'last' : ''}`} />)}</span>
           </div>
         </section>
         <div ref={dock} className="encounter-dock">

@@ -29,6 +29,7 @@ test.afterEach(({ page }) => { expect(runtimeErrors.get(page)).toEqual([]) })
 export async function enter(page: Page, room: RoomId = 'ashen-gate', player: Partial<Player> = {}) {
   const game = createRun(12345)
   game.deck = [...route]
+  game.elites = []
   game.roomIndex = route.indexOf(room)
   if (game.roomIndex < 0) throw new Error(`The test route has no ${room}.`)
   game.roomsCleared = game.roomIndex

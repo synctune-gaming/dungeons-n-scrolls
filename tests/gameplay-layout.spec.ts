@@ -53,7 +53,7 @@ test('fills the viewport with the live scene instead of page chrome', async ({ p
   await expect(page.getByRole('complementary', { name: 'Adventure overview' })).toHaveCount(0)
   await expect(page.getByRole('progressbar', { name: 'Health', exact: true })).toBeVisible()
   await expect(page.getByRole('progressbar', { name: 'Mana', exact: true })).toBeVisible()
-  await expect(page.getByRole('progressbar', { name: 'Experience', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('progressbar', { name: 'Experience', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^View journey map/ })).toHaveAccessibleName(/Floor 01.*Room 1 \/ 8/)
 })
 

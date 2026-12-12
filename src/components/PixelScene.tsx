@@ -256,7 +256,7 @@ function renderFrame(
     const fighting = combat?.result === 'fighting'
     const dissolve = combat?.result === 'victory' ? reduced ? 1 : Math.min(1, progress * 1.25) : 0
     const size = !known ? 1.08 : room.kind === 'boss' ? (combat?.phase === 2 ? 1.35 : 1.25) : room.enemy.tough ? 1.16 : 1
-    const scale = Math.min(size * actorScale, framed ? (foregroundHeight - 8) / (room.kind === 'boss' && known ? 118 : 100) : size)
+    const scale = Math.max(0.3, Math.min(size * actorScale, framed ? (foregroundHeight - 8) / (room.kind === 'boss' && known ? 118 : 100) : size))
     const hit = !reduced && feedback && feedback.enemyDamage > 0 ? progress : 1
     const x = 160 + (hit < 0.35 ? -Math.sin(hit * 18) * 3 : 0)
     const groundY = framed ? foregroundTop + foregroundHeight - 5 : foregroundTop + enemyBase + 62 * actorScale
