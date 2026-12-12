@@ -127,7 +127,7 @@ export function Timeline({ save, blocked, interactionOpen, lastDirection, reduce
           <div className={`vital health-vital ${critical ? 'critical' : ''}`}><Heart size={14} aria-hidden="true" /><span className="sr-only">Health</span><progress aria-label="Health" max={player.maxHealth} value={player.health} className={critical ? 'critical' : ''} /><strong>{player.health}<span>/{player.maxHealth}</span></strong></div>
           <div className="vital mana-vital"><WandSparkles size={14} aria-hidden="true" /><span className="sr-only">Mana</span><progress aria-label="Mana" max={player.maxMana} value={player.mana} /><strong>{player.mana}<span>/{player.maxMana}</span></strong></div>
           <div className="run-strip">
-            <span className="level-chip"><span className="sr-only">Level </span><span aria-hidden="true">Lv </span>{player.level}</span>
+            <span className="level-chip"><span aria-hidden="true">Lv {player.level}</span><span className="sr-only">Level {player.level}</span></span>
             <progress className="xp-bar" aria-label="Experience" max={player.level === 10 ? 1 : experienceTarget(player.level)} value={player.level === 10 ? 1 : player.xp} />
             <span className="gold-chip"><Coins size={12} aria-hidden="true" /><span className="sr-only">Gold </span>{player.gold}</span>
             <span className="route-pips" aria-hidden="true">{game.deck.map((id, index) => <i key={id} className={`${index < game.roomIndex || game.status === 'won' ? 'done' : index === game.roomIndex ? 'here' : ''} ${index === game.deck.length - 1 ? 'last' : ''}`} />)}</span>
